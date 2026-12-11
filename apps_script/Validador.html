@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validação Manchetômetro</title>
+<style>
+:root{--bg:#f5f7fb;--card:#fff;--text:#172033;--muted:#667085;--line:#e4e7ec;--accent:#2457d6;--accent-soft:#eef4ff;--ok:#087443;--warn:#b54708;--warn-soft:#fffaeb;--err:#b42318}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:10px 20px}
+.top{max-width:1280px;margin:auto;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.brand{font-weight:800;font-size:18px}.status{font-size:13px;color:var(--muted)}
+.progresso{min-width:240px}.bar{height:8px;background:#eef1f5;border-radius:99px;overflow:hidden;margin-top:6px}.bar>div{height:100%;background:var(--accent);transition:width .3s}
+.acoes-topo{display:flex;gap:8px;flex-wrap:wrap}
+main{max-width:1280px;margin:20px auto;padding:0 16px}
+button{font:inherit;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;font-weight:700}
+button:disabled{opacity:.5;cursor:not-allowed}
+.primary{background:var(--accent);color:#fff}.ghost{background:#fff;border:1px solid var(--line);color:var(--text)}
+.ghost.ativo{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.small{padding:6px 10px;font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 8px rgba(16,24,40,.04);margin-bottom:16px}
+.grade{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
+.grade.sem-orientacoes{grid-template-columns:minmax(0,1fr)}
+@media(max-width:1000px){.grade{grid-template-columns:1fr}}
+
+/* texto */
+.texto-head{padding:18px 22px 6px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.chip{background:#f2f4f7;padding:4px 10px;border-radius:99px;font-size:13px;color:var(--muted)}
+.chip.veiculo{color:#fff;font-weight:700}
+.titulo{font-size:24px;line-height:1.3;font-weight:800;margin:4px 0 12px}
+.fonte{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px;margin-bottom:14px}
+.fonte code{background:#f2f4f7;padding:4px 8px;border-radius:6px;font-size:13px}
+.fonte a{color:var(--accent);font-weight:700;text-decoration:none}
+.corpo{white-space:pre-wrap;line-height:1.6;max-height:420px;overflow:auto;background:#f8fafc;border-radius:10px;padding:14px 16px;font-size:15px;margin:0 22px 14px}
+.aviso-revisao{background:var(--warn-soft);color:var(--warn);padding:10px 22px;font-size:14px;border-bottom:1px solid #fedf89;border-radius:16px 16px 0 0}
+
+/* formulário */
+.form{border-top:1px solid var(--line);padding:6px 22px 18px}
+.questao{padding:14px 0;border-bottom:1px dashed var(--line)}
+.questao:last-child{border-bottom:0}
+.q-titulo{font-weight:800;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.q-titulo .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:13px}
+.q-titulo .feito{color:var(--ok);font-size:14px}
+.opcoes{display:flex;gap:8px;flex-wrap:wrap}
+.opcao{background:#fff;border:2px solid var(--line);color:var(--text);min-width:92px;padding:9px 14px}
+.opcao:hover{border-color:#98a2b3}
+.opcao.on{background:var(--cor,var(--accent));border-color:var(--cor,var(--accent));color:#fff}
+.sub{margin-top:12px;padding:12px 14px;background:#fafbfc;border-radius:10px;border-left:3px solid var(--accent)}
+.sub .rotulo{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:8px}
+.duvida{display:flex;align-items:center;gap:10px;font-weight:700;cursor:pointer}
+.switch{position:relative;display:inline-block;width:44px;height:24px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;inset:0;background:#d0d5dd;border-radius:99px;transition:.2s}
+.slider:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked+.slider{background:var(--warn)}.switch input:checked+.slider:before{transform:translateX(20px)}
+textarea{width:100%;min-height:80px;margin-top:10px;padding:10px 12px;border:1px solid #cfd4dc;border-radius:10px;font:inherit;font-size:14px;resize:vertical}
+textarea:focus,input:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+.rodape{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 22px;background:#fafbfc;border-top:1px solid var(--line);border-radius:0 0 16px 16px;flex-wrap:wrap}
+.falta{font-size:13px;color:var(--muted)}
+.atalho{font-size:12px;color:var(--muted)}
+
+/* orientações */
+.orientacoes{position:sticky;top:84px;max-height:calc(100vh - 104px);overflow:auto;padding:16px 18px;font-size:14px;line-height:1.5}
+.orientacoes h3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--accent);margin:16px 0 6px}
+.orientacoes h3:first-child{margin-top:0}
+.orientacoes dl{margin:0}.orientacoes dt{font-weight:800;margin-top:8px}.orientacoes dd{margin:2px 0 0;color:#344054}
+.orientacoes p{margin:6px 0;color:#344054}
+@media(max-width:1000px){.orientacoes{position:static;max-height:none}}
+
+/* lista */
+.lista{width:100%;border-collapse:collapse;font-size:14px}
+.lista th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+.lista td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.lista tr:last-child td{border-bottom:0}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;background:#f2f4f7;margin:0 4px 4px 0}
+.tag.duv{background:var(--warn-soft);color:var(--warn)}
+.filtro{display:flex;gap:8px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.filtro input{padding:8px 10px;border:1px solid #cfd4dc;border-radius:9px;font:inherit;min-width:260px}
+
+.empty{text-align:center;padding:60px 20px;color:var(--muted)}
+.error{background:#fef3f2;color:var(--err);padding:12px 14px;border-radius:10px;margin-bottom:15px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#172033;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
+.toast.on{opacity:1}
+.login{padding:22px;max-width:640px;margin:40px auto}
+.login h2{margin-top:0}
+.campos{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.campos input{padding:10px;border:1px solid #cfd4dc;border-radius:9px;font:inherit;min-width:220px}
+.loading{padding:40px;text-align:center;color:var(--muted)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="top">
+  <div><div class="brand">Validação Manchetômetro</div><div class="status" id="quem">Categorização de editoriais</div></div>
+  <div class="acoes-topo hidden" id="acoesTopo">
+    <button class="ghost small" id="btFila">Fila</button>
+    <button class="ghost small" id="btMinhas">Minhas categorizações</button>
+    <button class="ghost small ativo" id="btOrientacoes">Orientações</button>
+  </div>
+  <div class="progresso"><div class="status" id="stats"></div><div class="bar"><div id="barFill" style="width:0"></div></div></div>
+</div></header>
+
+<main>
+  <div id="error"></div>
+  <section id="login" class="card login">
+    <h2>Bem-vindo(a)!</h2>
+    <p>Você vai ver um texto por vez. Para cada um, responda se <b>Jair Bolsonaro</b> e o <b>Governo Federal</b> estão presentes
+       e, se estiverem, qual a <b>valência</b>. As orientações da pesquisa ficam ao lado do texto o tempo todo.</p>
+    <p class="status">Seu nome fica registrado em cada categorização. Duas pessoas nunca recebem o mesmo texto ao mesmo tempo,
+       e você pode revisar o que já fez em <b>Minhas categorizações</b>.</p>
+    <div class="campos">
+      <input id="nome" placeholder="Seu nome" autocomplete="name">
+      <input id="codigo" class="hidden" placeholder="Código de acesso" type="password">
+      <button class="primary" id="entrar">Começar</button>
+    </div>
+  </section>
+  <div id="app" class="grade hidden">
+    <section id="conteudo"></section>
+    <aside id="painelOrientacoes" class="card orientacoes"></aside>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+let avaliador="",codigo="",CFG=null,atual=null,modo="fila",pulados=[];
+const $=id=>document.getElementById(id);
+const CORES_VEICULO={"O Globo":"#1d4ed8","Folha de São Paulo":"#0f172a","Estadão":"#9f1239"};
+function esc(s){return String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m]));}
+
+// Chama uma função do Codigo.gs e devolve uma Promise
+function servidor(fn,...args){
+  return new Promise((ok,erro)=>google.script.run.withSuccessHandler(ok).withFailureHandler(erro)[fn](...args));
+}
+function mostrarErro(e){$("error").innerHTML='<div class="error"><b>Erro:</b> '+esc(e&&e.message||e)+'</div>';}
+function limparErro(){$("error").innerHTML="";}
+let toastTimer;
+function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("on");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("on"),2200);}
+function atualizarProgresso(p){
+  if(!p)return;
+  const duv=p.duvidas?` · ${p.duvidas} com dúvida`:"";
+  $("stats").textContent=`${p.feitas} de ${p.total} categorizados${duv}`+(p.minhas!==undefined?` · você: ${p.minhas}`:"");
+  $("barFill").style.width=(p.total?Math.round(100*p.feitas/p.total):0)+"%";
+}
+
+/* ---------- entrada ---------- */
+async function iniciar(){
+  try{$("nome").value=localStorage.getItem("manchetometro_nome")||"";}catch(e){}
+  try{if(await servidor("pedeCodigo"))$("codigo").classList.remove("hidden");}catch(e){}
+}
+async function entrar(){
+  avaliador=$("nome").value.trim();codigo=$("codigo").value;
+  if(!avaliador)return alert("Digite seu nome.");
+  const bt=$("entrar");bt.disabled=true;bt.textContent="Entrando…";limparErro();
+  try{
+    CFG=await servidor("entrar",codigo,avaliador);
+    try{localStorage.setItem("manchetometro_nome",avaliador);}catch(e){}
+    $("login").classList.add("hidden");$("app").classList.remove("hidden");$("acoesTopo").classList.remove("hidden");
+    $("quem").textContent="Categorizando como "+avaliador;
+    atualizarProgresso(CFG.progresso);
+    renderOrientacoes();
+    await carregarFila();
+  }catch(e){mostrarErro(e);}
+  finally{bt.disabled=false;bt.textContent="Começar";}
+}
+
+/* ---------- orientações ---------- */
+function renderOrientacoes(){
+  const linhas=CFG.orientacoes||[];
+  if(!linhas.length){
+    $("painelOrientacoes").innerHTML='<h3>Orientações</h3><p class="status">A aba "orientacoes" da planilha está vazia. Cole nela as orientações da pesquisa para que apareçam aqui.</p>';
+    return;
+  }
+  let html="",dl=false;
+  const fecha=()=>{if(dl){html+="</dl>";dl=false;}};
+  linhas.forEach(([a,b])=>{
+    if(a.startsWith("#")){fecha();html+=`<h3>${esc(a.replace(/^#+\s*/,""))}</h3>`;if(b)html+=`<p>${esc(b)}</p>`;}
+    else if(a&&b){if(!dl){html+="<dl>";dl=true;}html+=`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`;}
+    else{fecha();html+=`<p>${esc(a||b)}</p>`;}
+  });
+  fecha();
+  $("painelOrientacoes").innerHTML=html;
+}
+function alternarOrientacoes(){
+  const p=$("painelOrientacoes"),vis=p.classList.toggle("hidden");
+  $("app").classList.toggle("sem-orientacoes",vis);$("btOrientacoes").classList.toggle("ativo",!vis);
+}
+
+/* ---------- fila ---------- */
+function marcarAba(){$("btFila").classList.toggle("ativo",modo!=="minhas");$("btMinhas").classList.toggle("ativo",modo==="minhas");}
+async function carregarFila(){
+  modo="fila";marcarAba();limparErro();
+  $("conteudo").innerHTML='<div class="card loading">Carregando próximo texto…</div>';
+  try{
+    const r=await servidor("proximoTexto",codigo,avaliador,pulados);
+    atualizarProgresso(r.progresso);atual=r.texto;
+    if(atual&&pulados.includes(atual.id_texto))pulados=pulados.filter(x=>x!==atual.id_texto);
+    renderTexto();
+  }catch(e){$("conteudo").innerHTML="";mostrarErro(e);}
+}
+async function revisar(id){
+  modo="revisao";marcarAba();limparErro();
+  $("conteudo").innerHTML='<div class="card loading">Abrindo texto…</div>';
+  try{atual=await servidor("abrirTexto",codigo,avaliador,id);renderTexto();}
+  catch(e){$("conteudo").innerHTML="";mostrarErro(e);}
+}
+
+function renderTexto(){
+  if(!atual){
+    $("conteudo").innerHTML=`<div class="card empty"><h2>🎉 Nada pendente</h2>
+      <p>Todos os textos já foram categorizados ou estão com outros pesquisadores.</p>
+      <p><button class="ghost" onclick="carregarFila()">Verificar de novo</button> <button class="ghost" onclick="abrirMinhas()">Minhas categorizações</button></p></div>`;
+    return;
+  }
+  const t=atual,cor=CORES_VEICULO[t.veiculo]||"#475467";
+  const link=String(t.link||"");
+  const fonte=/^https?:\/\//i.test(link)
+    ?`<a href="${esc(link)}" target="_blank" rel="noopener">Abrir texto original ↗</a>`
+    :(link?`<span>Referência no acervo:</span> <code>${esc(link)}</code> <button class="ghost small" data-copiar="${esc(link)}">Copiar</button>`:'<span class="status">Sem link</span>');
+  const corpo=t.texto||t.conteudo||t.corpo||"";
+  const revisao=modo==="revisao"?`<div class="aviso-revisao">Revisando uma categorização feita ${t.avaliador&&t.avaliador!==avaliador?"por "+esc(t.avaliador):"por você"}. As alterações substituem as respostas anteriores.</div>`:"";
+
+  let n=0;
+  const questoes=CFG.objetos.map(o=>{n++;return `
+    <div class="questao" data-obj="${o.id}">
+      <div class="q-titulo"><span class="n">${n}</span>${esc(o.pergunta)} <span class="feito" data-feito="${o.id}"></span></div>
+      <div class="opcoes">
+        <button type="button" class="opcao" data-presente="Sim" style="--cor:var(--accent)">Sim</button>
+        <button type="button" class="opcao" data-presente="Não" style="--cor:#475467">Não</button>
+      </div>
+      <div class="sub hidden" data-sub="${o.id}">
+        <div class="rotulo">Valência — ${esc(o.nome)}</div>
+        <div class="opcoes">${CFG.valencias.map(v=>`<button type="button" class="opcao" data-valencia="${esc(v.valor)}" style="--cor:${v.cor}" title="${esc(v.dica||"")}">${esc(v.valor)}</button>`).join("")}</div>
+      </div>
+    </div>`;}).join("");
+
+  $("conteudo").innerHTML=`<article class="card">
+    ${revisao}
+    <div class="texto-head">
+      <div class="chips">
+        <span class="chip veiculo" style="background:${cor}">${esc(t.veiculo)}</span>
+        <span class="chip">${esc(t.data)}</span>
+        ${t.ordem?`<span class="chip">nº ${esc(t.ordem)}</span>`:""}
+        <span class="chip">id ${esc(t.id_texto)}</span>
+      </div>
+      <div class="titulo">${esc(t.titulo)}</div>
+      <div class="fonte">${fonte}</div>
+    </div>
+    ${corpo?`<div class="corpo">${esc(corpo)}</div>`:""}
+    <div class="form">
+      ${questoes}
+      <div class="questao">
+        <label class="duvida"><span class="switch"><input type="checkbox" id="duvida"><span class="slider"></span></span> Tenho dúvida sobre este texto</label>
+        <textarea id="observacoes" placeholder="Observações (opcional). Se marcou dúvida, explique o motivo aqui."></textarea>
+      </div>
+    </div>
+    <div class="rodape">
+      <div><span class="falta" id="falta"></span><div class="atalho">Ctrl + Enter salva</div></div>
+      <div>
+        ${modo==="revisao"
+          ?`<button class="ghost" onclick="abrirMinhas()">Cancelar</button> <button class="primary" id="salvar">Salvar alterações</button>`
+          :`<button class="ghost" id="pular" title="Devolve este texto à fila e mostra o próximo">Pular</button> <button class="primary" id="salvar">Salvar e próximo</button>`}
+      </div>
+    </div>
+  </article>`;
+
+  // Respostas já existentes (revisão ou texto já parcialmente categorizado na planilha)
+  const r=t.respostas||{};
+  CFG.objetos.forEach(o=>{const x=r[o.id]||{};estado[o.id]={presente:x.presente||"",valencia:x.valencia||""};});
+  $("duvida").checked=!!r.duvida;$("observacoes").value=r.observacoes||"";
+  ligarEventos();atualizarForm();
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+let estado={};
+function ligarEventos(){
+  document.querySelectorAll(".questao[data-obj]").forEach(q=>{
+    const id=q.dataset.obj;
+    q.querySelectorAll("[data-presente]").forEach(b=>b.onclick=()=>{
+      estado[id].presente=b.dataset.presente;
+      if(estado[id].presente!=="Sim")estado[id].valencia="";
+      atualizarForm();
+    });
+    q.querySelectorAll("[data-valencia]").forEach(b=>b.onclick=()=>{estado[id].valencia=b.dataset.valencia;atualizarForm();});
+  });
+  $("salvar").onclick=salvar;
+  document.querySelectorAll("[data-copiar]").forEach(b=>b.onclick=()=>copiar(b.dataset.copiar));
+  if($("pular"))$("pular").onclick=pular;
+}
+function pendencias(){
+  const f=[];
+  CFG.objetos.forEach(o=>{
+    const e=estado[o.id];
+    if(!e.presente)f.push(`presença de ${o.nome}`);
+    else if(e.presente==="Sim"&&!e.valencia)f.push(`valência de ${o.nome}`);
+  });
+  return f;
+}
+function atualizarForm(){
+  CFG.objetos.forEach(o=>{
+    const q=document.querySelector(`.questao[data-obj="${o.id}"]`),e=estado[o.id];
+    q.querySelectorAll("[data-presente]").forEach(b=>b.classList.toggle("on",b.dataset.presente===e.presente));
+    q.querySelectorAll("[data-valencia]").forEach(b=>b.classList.toggle("on",b.dataset.valencia===e.valencia));
+    q.querySelector(`[data-sub="${o.id}"]`).classList.toggle("hidden",e.presente!=="Sim");
+    const ok=e.presente==="Não"||(e.presente==="Sim"&&e.valencia);
+    q.querySelector(`[data-feito="${o.id}"]`).textContent=ok?"✓":"";
+  });
+  const f=pendencias();
+  $("falta").textContent=f.length?"Falta: "+f.join(", "):"Tudo respondido.";
+  $("salvar").disabled=f.length>0;
+}
+
+async function salvar(){
+  if(pendencias().length)return;
+  const respostas={duvida:$("duvida").checked,observacoes:$("observacoes").value};
+  CFG.objetos.forEach(o=>respostas[o.id]=Object.assign({},estado[o.id]));
+  if(respostas.duvida&&!respostas.observacoes.trim()&&!confirm("Você marcou dúvida sem escrever observações. Salvar assim mesmo?"))return;
+  const bt=$("salvar");bt.disabled=true;bt.textContent="Salvando…";
+  try{
+    const p=await servidor("salvarCategorizacao",codigo,avaliador,atual.id_texto,respostas);
+    atualizarProgresso(p);
+    if(modo==="revisao"){toast("Alterações salvas.");await abrirMinhas();}
+    else{toast("Salvo.");await carregarFila();}
+  }catch(e){bt.disabled=false;bt.textContent=modo==="revisao"?"Salvar alterações":"Salvar e próximo";alert("Não foi possível salvar: "+(e.message||e));}
+}
+async function pular(){
+  const id=atual.id_texto;
+  if(!pulados.includes(id))pulados.push(id);
+  try{await servidor("liberarTexto",codigo,avaliador,id);}catch(e){}
+  await carregarFila();
+}
+function copiar(txt){
+  (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast("Referência copiada."),()=>prompt("Copie a referência:",txt));
+}
+
+/* ---------- minhas categorizações ---------- */
+let minhas=[];
+async function abrirMinhas(){
+  if(modo==="fila"&&atual){try{await servidor("liberarTexto",codigo,avaliador,atual.id_texto);}catch(e){}}
+  modo="minhas";marcarAba();limparErro();atual=null;
+  $("conteudo").innerHTML='<div class="card loading">Carregando suas categorizações…</div>';
+  try{minhas=await servidor("meusTextos",codigo,avaliador);renderMinhas();}
+  catch(e){$("conteudo").innerHTML="";mostrarErro(e);}
+}
+function resumo(t){
+  return CFG.objetos.map(o=>{
+    const r=t.respostas[o.id];
+    const v=r.presente==="Sim"?(r.valencia||"?"):"ausente";
+    const cor=(CFG.valencias.find(x=>x.valor===r.valencia)||{}).cor;
+    return `<span class="tag" ${r.presente==="Sim"&&cor?`style="background:${cor};color:#fff"`:""}>${esc(o.nome)}: ${esc(v)}</span>`;
+  }).join("")+(t.respostas.duvida?'<span class="tag duv">dúvida</span>':"");
+}
+function renderMinhas(filtro=""){
+  const f=filtro.toLowerCase();
+  const lista=minhas.filter(t=>!f||(t.titulo+" "+t.veiculo+" "+t.id_texto).toLowerCase().includes(f)||(f==="dúvida"&&t.respostas.duvida));
+  const corpo=lista.map(t=>`<tr>
+      <td>${esc(t.ordem||"")}</td>
+      <td><b>${esc(t.titulo)}</b><div class="status">${esc(t.veiculo)} · ${esc(t.data)}</div></td>
+      <td>${resumo(t)}${t.observacoes?`<div class="status">${esc(t.observacoes)}</div>`:""}</td>
+      <td><button class="ghost small" onclick="revisar('${esc(t.id_texto)}')">Revisar</button></td></tr>`).join("");
+  $("conteudo").innerHTML=`<div class="card">
+    <div class="filtro"><b>Minhas categorizações (${minhas.length})</b>
+      <input id="busca" placeholder="Buscar: título, veículo, id ou “dúvida”" value="${esc(filtro)}">
+      <button class="primary small" onclick="carregarFila()">Voltar à fila</button></div>
+    ${lista.length?`<table class="lista"><tr><th>Nº</th><th>Texto</th><th>Categorização</th><th></th></tr>${corpo}</table>`
+      :`<div class="empty">${minhas.length?"Nada encontrado.":"Você ainda não categorizou nenhum texto."}</div>`}
+  </div>`;
+  const b=$("busca");b.oninput=()=>{const pos=b.selectionStart;renderMinhas(b.value);const nb=$("busca");nb.focus();nb.setSelectionRange(pos,pos);};
+}
+
+/* ---------- eventos gerais ---------- */
+$("entrar").onclick=entrar;
+["nome","codigo"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key==="Enter")entrar();}));
+$("btFila").onclick=()=>{if(modo!=="fila")carregarFila();};
+$("btMinhas").onclick=abrirMinhas;
+$("btOrientacoes").onclick=alternarOrientacoes;
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&$("salvar")&&!$("salvar").disabled){e.preventDefault();salvar();}
+});
+iniciar();
+</script>
+</body></html>
