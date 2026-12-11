@@ -11,7 +11,7 @@ const os = require("os"), path = require("path"), fs = require("fs");
   w.on("pageerror", e => erros.push(e.message));
   await w.fill("#nome", "Teste");
   await w.click("#exemplo");
-  await w.waitForSelector("#cfgProjeto", { timeout: 20000 });
+  await w.waitForSelector(".titulo", { timeout: 20000 });
   for (const aba of ["categorizar", "lista", "api", "configuracao"]) {
     await w.click(`[data-aba=${aba}]`);
     await w.waitForTimeout(300);

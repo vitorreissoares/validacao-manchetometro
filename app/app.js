@@ -28,7 +28,7 @@ Leia o texto completo antes de responder. Se o texto não aparecer, use o link o
 Marque quando não tiver certeza e explique o motivo em Observações.
 
 # Atenção
-Estas orientações são um modelo. Substitua-as pelas orientações oficiais da pesquisa em Configuração: elas aparecem à direita em todas as telas e são as instruções que a IA segue.`;
+Estas orientações são um modelo. Substitua-as pelas orientações oficiais da pesquisa na Configuração (engrenagem ⚙ no topo): elas aparecem à direita em todas as telas e são as instruções que a IA segue.`;
 
 const CONFIG_PADRAO = {
   projeto: "Manchetômetro — editoriais",
@@ -263,8 +263,8 @@ function telaInicio() {
       </label>
       <p class="status" style="text-align:center;margin-top:10px">ou <a href="#" id="exemplo">usar a base de exemplo (120 editoriais do Manchetômetro)</a></p>
       <div class="passos">
-        <div class="passo"><b>1 · Configure</b>Escolha as colunas a classificar, os atores e as valências, e cole as orientações.</div>
-        <div class="passo"><b>2 · Categorize</b>Presença e valência de cada ator, com dúvida e observações. A IA pode sugerir.</div>
+        <div class="passo"><b>1 · Categorize</b>A base abre direto na categorização. Colunas, atores, valências e orientações se ajustam na engrenagem ⚙.</div>
+        <div class="passo"><b>2 · Use a IA (opcional)</b>Com a sua chave na aba API, a IA sugere presença e valência; você confere e confirma.</div>
         <div class="passo"><b>3 · Exporte</b>Escolha as colunas que ficam no arquivo e salve o CSV.</div>
       </div>
     </div>
@@ -278,7 +278,7 @@ function telaInicio() {
         !confirm(`Carregar "${arquivo}" substitui o trabalho salvo ("${salvo.arquivo}"). Já exportou o CSV dele? Continuar?`)) return;
     try {
       S = null; carregarBase(texto, arquivo, nome());
-      aba = "configuracao"; render(); toast(`${S.linhas.length} textos carregados. Confira a configuração.`);
+      aba = "categorizar"; render(); toast(`${S.linhas.length} textos carregados. Ajuste colunas e atores na engrenagem ⚙, se precisar.`);
     } catch (e) { S = null; alert("Não foi possível ler o arquivo: " + e.message); }
   };
   const lerArquivo = f => { if (!f) return; const r = new FileReader(); r.onload = () => iniciar(r.result, f.name); r.readAsText(f, "utf-8"); };
@@ -323,7 +323,7 @@ function orientacoesHTML() {
     else { fecha(); html += `<p>${inline(t)}</p>`; }
   });
   fecha();
-  return html || '<p class="status">Sem orientações. Escreva-as em Configuração.</p>';
+  return html || '<p class="status">Sem orientações. Escreva-as na Configuração (⚙).</p>';
 }
 
 function moldura(conteudo) {
@@ -339,7 +339,7 @@ function moldura(conteudo) {
 let estado = {};
 
 function telaCategorizar() {
-  if (!atores().length) { moldura(`<div class="card empty"><h2>Nenhum ator configurado</h2><p>Inclua pelo menos um ator em Configuração.</p><button class="primary" id="irConfig">Abrir Configuração</button></div>`); $("irConfig").onclick = () => { aba = "configuracao"; render(); }; return; }
+  if (!atores().length) { moldura(`<div class="card empty"><h2>Nenhum ator configurado</h2><p>Inclua pelo menos um ator na Configuração (⚙).</p><button class="primary" id="irConfig">Abrir Configuração</button></div>`); $("irConfig").onclick = () => { aba = "configuracao"; render(); }; return; }
   const l = S.linhas[S.atual];
   if (!l) { moldura('<div class="card empty">Nenhum texto na base.</div>'); return; }
   const st = status(l);
@@ -728,6 +728,7 @@ function telaConfiguracao() {
   const extrasConteudo = cfg.colunasConteudo.filter(c => !S.colunasBase.includes(c));
 
   moldura(`<div class="card">
+    <div class="secao"><h2 style="margin:0">⚙ Configuração</h2><div class="status">As mudanças valem na hora e ficam salvas neste computador.</div></div>
     <div class="secao">
       <h3><span class="n">1</span>Projeto</h3>
       <div class="linha"><input type="text" id="cfgProjeto" value="${esc(cfg.projeto)}" placeholder="Nome do projeto" style="flex:1;min-width:260px"></div>

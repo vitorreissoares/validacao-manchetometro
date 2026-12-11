@@ -27,7 +27,7 @@ Os avisos aparecem porque o programa não tem certificado pago da Microsoft ou d
 1. **Abra o Sorter**, digite seu nome e escolha o arquivo `.csv` (ou arraste-o para a janela).
    Para experimentar, use "usar a base de exemplo".
    Um CSV exportado antes pelo Sorter também serve, para continuar de onde parou.
-2. **Configuração** (abre logo depois de carregar a base):
+2. A base abre direto na aba **Categorizar**. Para ajustar o projeto, clique na **engrenagem ⚙** no topo (Configuração):
    - **Projeto:** nome. **Salvar configuração (.json)** gera um arquivo para enviar aos outros validadores, que o carregam em **Abrir configuração (.json)**. Assim todos usam os mesmos atores, valências e orientações.
    - **Colunas a classificar:** colunas cujo conteúdo o validador lê e que são enviadas à IA. A primeira marcada aparece como título. Dá para criar uma coluna vazia (ex.: `texto`) e colar o conteúdo na tela de categorização.
    - **Informações exibidas:** colunas mostradas como etiquetas acima do texto (veículo, data, link…). Endereços viram botões de abrir; o resto copia ao clicar.

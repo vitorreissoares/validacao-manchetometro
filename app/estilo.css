@@ -7,6 +7,8 @@ header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid v
 .brand{font-weight:800;font-size:18px}.status{font-size:13px;color:var(--muted)}
 .abas{display:flex;gap:4px;background:#f2f4f7;padding:4px;border-radius:12px;flex-wrap:wrap}
 .abas button{background:transparent;padding:7px 14px;font-size:14px;color:var(--muted)}
+.abas button.engrenagem{padding:7px 10px;display:inline-grid;place-items:center}
+.abas button.engrenagem:hover{color:var(--text)}
 .abas button.ativo{background:#fff;color:var(--text);box-shadow:0 1px 3px rgba(16,24,40,.1)}
 .direita{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .progresso{min-width:220px}.bar{height:8px;background:#eef1f5;border-radius:99px;overflow:hidden;margin-top:5px}.bar>div{height:100%;width:0;background:var(--accent);transition:width .3s}
