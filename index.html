@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validação Manchetômetro</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <div class="top">
+    <div>
+      <div class="brand">Validação Manchetômetro</div>
+      <div class="status" id="quem">Categorização de editoriais</div>
+    </div>
+    <nav id="abas" class="abas hidden">
+      <button data-aba="categorizar">Categorizar</button>
+      <button data-aba="lista">Lista</button>
+      <button data-aba="ia">Inteligência artificial</button>
+      <button data-aba="orientacoes">Orientações</button>
+    </nav>
+    <div class="direita hidden" id="acoesTopo">
+      <div class="progresso"><div class="status" id="stats"></div><div class="bar"><div id="barFill"></div></div></div>
+      <button class="primary small" id="btExportar" title="Baixa a base com todas as categorizações">Exportar CSV</button>
+      <button class="ghost small" id="btTrocar" title="Volta à tela inicial para carregar outra base">Trocar base</button>
+    </div>
+  </div>
+</header>
+<main id="main"></main>
+<div class="toast" id="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
