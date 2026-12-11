@@ -1,85 +1,98 @@
-# Validação Manchetômetro
+<p align="center"><img src="app/logo.svg" width="96" alt=""></p>
 
-Página para categorizar editoriais (O Globo, Folha de São Paulo e Estadão), publicada pelo **GitHub Pages**:
-você carrega o `base.csv`, categoriza cada texto num ambiente amigável, pode pedir à **inteligência artificial**
-uma sugestão para cada texto ou para a base inteira, e exporta o CSV com tudo preenchido.
+# Sorter
 
-**Endereço:** https://vitorreissoares.github.io/validacao-manchetometro/
+Aplicativo de computador para **categorizar textos**: cada validador instala o Sorter, carrega a base em CSV, categoriza um texto
+por vez com as orientações da pesquisa sempre à direita, pode pedir sugestões a uma **IA** com a própria chave de API e, no fim,
+escolhe as colunas e exporta o CSV.
 
-Não há servidor: tudo roda no navegador. A base e o progresso ficam salvos **no navegador de quem está usando**.
-O único dado que sai do computador é o texto enviado à IA, e só quando ela é usada.
+O projeto vem configurado para o **Manchetômetro** (valência de Jair Bolsonaro e do Governo Federal em editoriais), mas colunas,
+atores, valências e orientações podem ser ajustados no próprio aplicativo para outros projetos.
 
-## Como usar
+## Instalar
 
-1. **Abra a página**, digite seu nome e carregue o CSV, clicando na área indicada ou arrastando o arquivo.
-   Para experimentar, use o link "usar a base de exemplo" (o arquivo [`dados/base.csv`](dados/base.csv)).
-2. **Orientações:** na aba **Orientações**, cole as orientações da pesquisa (por exemplo, a primeira aba da planilha) ou importe um `.txt`.
-   Elas aparecem ao lado de cada texto e são as instruções que a IA segue. Use `# Título` para seções, `- item` para listas e `**negrito**`.
-3. **Categorizar:** para cada texto, responda se **Jair Bolsonaro** e o **Governo Federal** estão presentes e, se estiverem, a **valência**
-   (Favorável, Neutra, Contrária ou Ambivalente). Marque **dúvida** e escreva **observações** quando precisar.
-   - O botão só salva quando tudo está respondido. Depois de salvar, a página passa ao próximo texto pendente.
+Baixe o instalador do seu sistema na página **[Releases](https://github.com/vitorreissoares/validacao-manchetometro/releases/latest)**:
+
+| Sistema | Arquivo | Como instalar |
+|---|---|---|
+| **Windows** | `Sorter-…-win-x64.exe` | Abra o arquivo. Se aparecer "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**. |
+| **Mac com chip Apple** (M1, M2, M3…) | `Sorter-…-mac-arm64.dmg` | Abra o `.dmg` e arraste o Sorter para **Aplicativos**. Na primeira vez, clique no Sorter com o botão direito → **Abrir** → **Abrir**. |
+| **Mac com Intel** | `Sorter-…-mac-x64.dmg` | Igual ao anterior. |
+| **Linux** | `.AppImage` ou `.deb` | `.AppImage`: dê permissão de execução e abra. `.deb` (Ubuntu/Debian): `sudo apt install ./Sorter-…-linux-amd64.deb`. |
+
+Os avisos aparecem porque o programa não tem certificado pago da Microsoft ou da Apple. O conteúdo é este repositório.
+
+## Usar
+
+1. **Abra o Sorter**, digite seu nome e escolha o arquivo `.csv` (ou arraste-o para a janela).
+   Para experimentar, use "usar a base de exemplo".
+   Um CSV exportado antes pelo Sorter também serve, para continuar de onde parou.
+2. **Configuração** (abre logo depois de carregar a base):
+   - **Projeto:** nome. **Salvar configuração (.json)** gera um arquivo para enviar aos outros validadores, que o carregam em **Abrir configuração (.json)**. Assim todos usam os mesmos atores, valências e orientações.
+   - **Colunas a classificar:** colunas cujo conteúdo o validador lê e que são enviadas à IA. A primeira marcada aparece como título. Dá para criar uma coluna vazia (ex.: `texto`) e colar o conteúdo na tela de categorização.
+   - **Informações exibidas:** colunas mostradas como etiquetas acima do texto (veículo, data, link…). Endereços viram botões de abrir; o resto copia ao clicar.
+   - **Atores:** para cada ator, o validador responde se está presente e, se estiver, a valência. Cada ator gera as colunas `prefixo_presente` e `prefixo_valencia` (ex.: `bolsonaro_presente`, `bolsonaro_valencia`). Inclua, renomeie ou remova atores.
+   - **Valências:** opções, cores e descrições (a descrição aparece ao passar o mouse e orienta a IA).
+   - **Orientações da pesquisa:** aparecem à direita em todas as telas e são as instruções da IA. Use `# Título`, `- item` e `**negrito**`, ou importe um `.txt`.
+3. **Categorizar:** presença e valência de cada ator, além de dúvida e observações.
+   - O botão só salva quando tudo está respondido. Depois de salvar, o Sorter passa ao próximo texto pendente.
    - **← / →** navegam entre os textos e **Ctrl + Enter** salva.
-   - Se a coluna `link` tem um endereço, aparece **Abrir texto original**. Se tem um código do acervo (ex.: `GLO 2020-05-11 002`), aparece com um botão **Copiar**.
-   - O campo **Texto do editorial** guarda o texto colado. Ele vai para a coluna `texto` do CSV e é o que a IA lê.
-4. **Lista:** mostra todos os textos com filtros (pendentes, sugeridos pela IA, validados, com dúvida, humano ≠ IA) e busca. Clique numa linha para abri-la.
-5. **Exportar CSV** (no topo): baixa a base com todas as colunas. Para continuar depois ou em outro computador, carregue esse CSV de novo.
+   - **✦ Sugerir com IA** pede a sugestão de um texto. Ela aparece com uma justificativa e já pré-preenche o formulário (sublinhado roxo), para você conferir.
+4. **Lista:** todos os textos, com filtros (pendentes, sugeridos pela IA, validados, com dúvida, humano ≠ IA) e busca.
+5. **API:** a chave da sua IA, o modelo, a categorização da base inteira e a concordância entre humano e IA (veja abaixo).
+6. **Exportar CSV:** abre a lista de colunas, agrupadas em base, categorização, quem e quando, e sugestões da IA. Desmarque as que não devem ficar no arquivo e salve.
+   O Sorter lembra a escolha da próxima vez.
 
-## Categorização por IA (opcional)
+O progresso fica salvo no computador automaticamente. Mesmo assim, exporte o CSV ao terminar cada sessão.
 
-Na aba **Inteligência artificial**:
+## IA: chave de API de cada validador
 
-- Informe uma **chave da API da Anthropic**, que pode ser criada em [platform.claude.com](https://platform.claude.com/settings/keys).
-  A chave fica só no navegador (e some ao fechar a aba, a menos que você marque "lembrar") e é enviada apenas à API da Anthropic.
-  O uso é cobrado na conta dessa chave.
-- Escolha o modelo: **Claude Opus 5.5** (padrão, o mais preciso), **Claude Sonnet 5.5** ou **Claude Haiku 5.5** (o mais barato).
-- **✦ Sugerir com IA**, na aba Categorizar, pede a sugestão de um texto. **✦ Categorizar com IA**, na aba IA, roda a base inteira (ou só os textos ainda sem sugestão), com botão **Parar**.
-- Cada sugestão traz presença, valência, **confiança** (alta, média ou baixa) e uma **justificativa** curta. Elas ficam nas colunas `ia_…` e **não** substituem a categorização humana:
-  - ao abrir um texto com sugestão, o formulário já vem pré-preenchido (marcado com sublinhado roxo) e a pessoa confere e salva;
-  - ou use **Aceitar sugestões da IA** para validar em bloco. O avaliador fica registrado como "Nome (aceitou IA)".
-- **Concordância entre humano e IA:** percentual de acerto e kappa de Cohen, por objeto, calculados sobre os textos validados por uma pessoa que também têm sugestão da IA.
+Na aba **API**, cada pessoa informa a **própria chave da API da Anthropic** (modelos Claude), que pode ser criada em
+[platform.claude.com](https://platform.claude.com/settings/keys). O uso é cobrado na conta dessa chave.
+Se "lembrar neste computador" estiver marcado, a chave fica guardada criptografada pelo sistema. Ela só é enviada à API da Anthropic.
 
-> **Importante:** a base atual tem só o **título** de cada editorial. Sem o texto completo, a IA categoriza pelo título,
-> e a sugestão tende a ser bem menos confiável (a página avisa). Para melhores resultados, inclua uma coluna `texto` no CSV
-> ou cole o texto de cada editorial na página.
+- **Modelos:** Claude Opus 5.5 (padrão, o mais preciso), Claude Sonnet 5.5 (mais rápido, custo menor) ou Claude Haiku 5.5 (o mais barato).
+- **Categorizar com IA:** roda os textos ainda sem sugestão (ou todos), em paralelo, com botão **Parar**.
+- As sugestões ficam nas colunas `ia_…`, com `ia_confianca`, `ia_justificativa`, `ia_modelo` e `ia_em`, e **não** alteram a categorização humana.
+  Para validar em bloco, use **Aceitar sugestões da IA**. O avaliador fica registrado como "Nome (aceitou IA)".
+- **Concordância entre humano e IA:** percentual e kappa de Cohen por ator, calculados sobre os textos validados por uma pessoa que também têm sugestão.
 
-Detalhes técnicos: a página chama a API com o SDK oficial da Anthropic (`vendor/anthropic-sdk.min.js`, versão 1.20.0, empacotado para navegador),
-com saída estruturada (JSON Schema), esforço `medium` e, no Opus e no Sonnet, o fallback do lado do servidor (`fallbacks: "default"`), que passa o texto a outro modelo se o escolhido se recusar a categorizá-lo.
-As orientações vão no prompt de sistema, com cache.
+> A base do Manchetômetro tem só o **título** dos editoriais. Com pouco conteúdo, a IA acerta menos (o Sorter avisa).
+> Inclua o texto completo numa coluna do CSV ou cole-o na tela de categorização.
 
-## Colunas do CSV exportado
+Detalhes técnicos:
+- A chamada à API é feita pelo programa (não pela janela), com o SDK oficial da Anthropic.
+- A saída é estruturada (JSON Schema, montado a partir dos atores e valências configurados), com esforço `medium`.
+- As orientações vão no prompt de sistema, com cache.
+- No Opus e no Sonnet, o fallback do lado do servidor (`fallbacks: "default"`) passa o texto a outro modelo se o escolhido se recusar a categorizá-lo.
 
-As colunas originais da base, mais:
+## Vários validadores
 
-| Coluna | Conteúdo |
-|---|---|
-| `bolsonaro_presente`, `gf_presente` | `Sim` / `Não` |
-| `bolsonaro_valencia`, `gf_valencia` | `Favorável` / `Neutra` / `Contrária` / `Ambivalente` (vazio quando ausente) |
-| `duvida`, `observacoes` | `Sim` ou vazio; texto livre |
-| `avaliador`, `categorizado_em` | quem validou e quando (UTC) |
-| `texto` | texto do editorial, se colado ou já presente na base |
-| `ia_bolsonaro_presente` … `ia_gf_valencia` | sugestão da IA |
-| `ia_confianca`, `ia_justificativa`, `ia_modelo`, `ia_em` | detalhes da sugestão |
+Cada pessoa trabalha no próprio computador. Um caminho simples:
 
-O separador do CSV de entrada (vírgula ou ponto e vírgula) é mantido na exportação, e o arquivo sai em UTF-8 com BOM, para abrir certo no Excel.
+1. O coordenador ajusta a configuração e a salva em `.json`.
+2. Envia a base (ou uma parte dela) e o `.json` a cada validador.
+3. Cada validador abre a base, carrega a configuração, categoriza e exporta o CSV.
+4. O coordenador junta os CSVs.
 
-## Vários pesquisadores
+## Para desenvolver
 
-Como não há servidor, cada pessoa trabalha no próprio navegador. Uma forma simples de dividir o trabalho:
-divida a base em arquivos (por veículo ou por faixa de números), distribua-os e depois junte os CSVs exportados.
+```bash
+npm install
+```
 
-## Publicação (GitHub Pages)
-
-Em **Settings → Pages**, escolha **Deploy from a branch**, branch **`main`**, pasta **`/ (root)`**.
-Cada envio à branch `main` atualiza a página em cerca de 1 minuto.
-
-## Ajustes
-
-No topo de [`app.js`](app.js) ficam `OBJETOS` (objetos avaliados e nomes das colunas), `VALENCIAS` (opções, cores e dicas), `MODELOS` e o modelo de orientações.
-
-## Arquivos
+```bash
+npm start
+```
 
 | Arquivo | O que é |
 |---|---|
-| `index.html`, `estilo.css`, `app.js` | A página |
-| `vendor/anthropic-sdk.min.js` | SDK da Anthropic para navegador |
-| `dados/base.csv` | Base de exemplo com os 120 editoriais |
+| `main.js`, `preload.js` | Programa (Electron): janela, arquivos, chave da API e chamadas à IA |
+| `app/` | Interface: `index.html`, `estilo.css`, `app.js` (configuração padrão no topo), `logo.svg` |
+| `build/icon.png` | Ícone do aplicativo |
+| `build/testar.js` | Teste do programa montado (usado no GitHub Actions) |
+| `dados/base.csv` | Base de exemplo (120 editoriais), incluída no instalador |
+| `.github/workflows/instaladores.yml` | Monta os instaladores e publica em Releases |
+
+**Nova versão:** mude `"version"` em `package.json` (ex.: `1.0.0` → `1.1.0`) e envie para a `main`.
+O GitHub Actions monta os instaladores (Windows, Mac e Linux) e os publica em Releases em cerca de 10 minutos.

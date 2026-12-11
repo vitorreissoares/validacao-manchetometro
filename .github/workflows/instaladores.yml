@@ -1,0 +1,99 @@
+# Monta os instaladores do Sorter para Windows, Mac e Linux e os publica na
+# página "Releases" do repositório, na versão indicada em package.json ("version").
+#
+# - Roda a cada envio para a branch main (exceto mudanças só em arquivos .md)
+#   e também à mão: aba Actions > Instaladores > Run workflow.
+# - Para lançar uma versão nova, mude o número em package.json (ex.: 1.0.0 -> 1.1.0).
+#   Enviar de novo com o mesmo número atualiza os arquivos dessa versão.
+
+name: Instaladores
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: instaladores-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  construir:
+    name: ${{ matrix.nome }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: Windows
+            os: windows-latest
+            builder: --win --x64
+            arquivos: dist/*.exe
+          - nome: Mac
+            os: macos-15
+            builder: --mac --arm64 --x64
+            arquivos: dist/*.dmg
+          - nome: Linux
+            os: ubuntu-22.04
+            builder: --linux --x64
+            arquivos: |
+              dist/*.AppImage
+              dist/*.deb
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci --no-audit --no-fund
+      - name: Montar o instalador
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder ${{ matrix.builder }} --publish never
+      - name: Testar o programa montado (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.49.1
+          xvfb-run -a node build/testar.js dist/linux-unpacked/sorter
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sorter ${{ matrix.nome }}
+          path: ${{ matrix.arquivos }}
+          if-no-files-found: error
+
+  publicar:
+    name: Publicar a versão
+    needs: construir
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ler o número da versão
+        id: versao
+        run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          path: instaladores
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.versao.outputs.tag }}
+          name: Sorter ${{ steps.versao.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          make_latest: "true"
+          files: instaladores/*
+          body: |
+            ## Baixe o instalador do seu computador
+
+            | Sistema | Arquivo |
+            |---|---|
+            | **Windows** | `Sorter-…-win-x64.exe` |
+            | **Mac com chip Apple** (M1, M2, M3…) | `Sorter-…-mac-arm64.dmg` |
+            | **Mac com Intel** | `Sorter-…-mac-x64.dmg` |
+            | **Linux** | `.AppImage` (qualquer distribuição) ou `.deb` (Ubuntu, Debian) |
+
+            Veja o passo a passo de instalação no README do repositório.

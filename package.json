@@ -1,0 +1,63 @@
+{
+  "name": "sorter",
+  "productName": "Sorter",
+  "version": "1.0.0",
+  "description": "Categorização de textos com validação humana e sugestões por IA",
+  "main": "main.js",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.20.0"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "org.sorter.app",
+    "productName": "Sorter",
+    "artifactName": "Sorter-${version}-${os}-${arch}.${ext}",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "package.json", "app/**", "build/icon.png"],
+    "extraResources": [{ "from": "dados/base.csv", "to": "exemplo/base.csv" }],
+    "asar": true,
+    "afterPack": "build/assinar_mac.js",
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Sorter",
+      "uninstallDisplayName": "Sorter",
+      "language": "1046",
+      "installerLanguages": ["pt_BR"],
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": ["dmg"],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": { "title": "Sorter" },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "Office",
+      "icon": "build/icon.png",
+      "maintainer": "Sorter <sorter@users.noreply.github.com>",
+      "synopsis": "Categorização de textos com validação humana e IA"
+    },
+    "publish": null
+  },
+  "author": { "name": "Sorter", "email": "sorter@users.noreply.github.com" },
+  "homepage": "https://github.com/vitorreissoares/validacao-manchetometro",
+  "repository": { "type": "git", "url": "https://github.com/vitorreissoares/validacao-manchetometro.git" }
+}

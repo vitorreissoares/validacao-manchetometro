@@ -3,31 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Validação Manchetômetro</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Sorter</title>
+<link rel="icon" href="logo.svg">
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
 <header>
   <div class="top">
-    <div>
-      <div class="brand">Validação Manchetômetro</div>
-      <div class="status" id="quem">Categorização de editoriais</div>
+    <div class="marca">
+      <img src="logo.svg" alt="">
+      <div><div class="brand">Sorter</div><div class="status" id="quem">Categorização de textos</div></div>
     </div>
     <nav id="abas" class="abas hidden">
       <button data-aba="categorizar">Categorizar</button>
       <button data-aba="lista">Lista</button>
-      <button data-aba="ia">Inteligência artificial</button>
-      <button data-aba="orientacoes">Orientações</button>
+      <button data-aba="api">API</button>
+      <button data-aba="configuracao">Configuração</button>
     </nav>
     <div class="direita hidden" id="acoesTopo">
       <div class="progresso"><div class="status" id="stats"></div><div class="bar"><div id="barFill"></div></div></div>
-      <button class="primary small" id="btExportar" title="Baixa a base com todas as categorizações">Exportar CSV</button>
+      <button class="primary small" id="btExportar" title="Escolha as colunas e salve a base em CSV">Exportar CSV</button>
       <button class="ghost small" id="btTrocar" title="Volta à tela inicial para carregar outra base">Trocar base</button>
     </div>
   </div>
 </header>
 <main id="main"></main>
+<div id="modal"></div>
 <div class="toast" id="toast"></div>
-<script type="module" src="app.js"></script>
+<script src="app.js" defer></script>
 </body>
 </html>
