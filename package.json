@@ -1,7 +1,7 @@
 {
   "name": "sorter",
   "productName": "Sorter",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Categorização de textos com validação humana e sugestões por IA",
   "main": "main.js",
   "license": "UNLICENSED",

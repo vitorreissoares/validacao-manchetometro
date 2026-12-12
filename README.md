@@ -1,4 +1,4 @@
-<p align="center"><img src="app/logo.svg" width="96" alt=""></p>
+<p align="center"><img src="app/logo.png" width="96" alt=""></p>
 
 # Sorter
 
@@ -100,7 +100,7 @@ npm start
 | Arquivo | O que é |
 |---|---|
 | `main.js`, `preload.js` | Programa (Electron): janela, arquivos, chaves de API e chamadas à IA (OpenRouter e Anthropic) |
-| `app/` | Interface: `index.html`, `estilo.css`, `app.js` (configuração padrão no topo), `logo.svg` |
+| `app/` | Interface: `index.html`, `estilo.css`, `app.js` (configuração padrão no topo), `logo.png` |
 | `build/icon.png` | Ícone do aplicativo |
 | `build/testar.js` | Teste do programa montado (usado no GitHub Actions) |
 | `dados/base.csv` | Base de exemplo (120 editoriais), incluída no instalador |
