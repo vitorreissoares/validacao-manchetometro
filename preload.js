@@ -11,4 +11,5 @@ contextBridge.exposeInMainWorld("sorter", {
   categorizar: pedido => ipcRenderer.invoke("ia-categorizar", pedido),
   modelosOpenRouter: () => ipcRenderer.invoke("openrouter-modelos"),
   testarChave: pedido => ipcRenderer.invoke("testar-chave", pedido),
+  aoAbrirExemplo: fn => ipcRenderer.on("abrir-exemplo", () => fn()),
 });

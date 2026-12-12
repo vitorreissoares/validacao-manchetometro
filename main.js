@@ -219,7 +219,10 @@ function mensagemErro(e) {
 function montarMenu() {
   const modelo = [
     ...(process.platform === "darwin" ? [{ role: "appMenu" }] : []),
-    { label: "Arquivo", submenu: [{ role: process.platform === "darwin" ? "close" : "quit", label: "Sair" }] },
+    { label: "Arquivo", submenu: [
+      { label: "Abrir base de exemplo (Manchetômetro)", click: () => janela?.webContents.send("abrir-exemplo") },
+      { type: "separator" },
+      { role: process.platform === "darwin" ? "close" : "quit", label: "Sair" } ] },
     { label: "Editar", submenu: [
       { role: "undo", label: "Desfazer" }, { role: "redo", label: "Refazer" }, { type: "separator" },
       { role: "cut", label: "Recortar" }, { role: "copy", label: "Copiar" }, { role: "paste", label: "Colar" },

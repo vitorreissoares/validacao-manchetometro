@@ -40,7 +40,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent-soft);bor
 .passos{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
 @media(max-width:700px){.passos{grid-template-columns:1fr}}
 .passo{background:#fafbfc;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.45}
-.passo b{display:block;margin-bottom:4px}
+.passo b{display:block;text-align:center}
 
 /* texto */
 .texto-head{padding:18px 22px 6px}

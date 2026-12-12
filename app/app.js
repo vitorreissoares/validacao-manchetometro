@@ -84,7 +84,8 @@ const chaves = { openrouter: "", anthropic: "" };   // uma chave por provedor
 const chaveApi = () => chaves[pref.provedor] || "";
 let modelosOR = null;   // lista de modelos do OpenRouter, carregada sob demanda
 let testeChave = null;
-let sugestaoIA = null;  // respostas da IA pedidas na tela de categorização, ainda não salvas  // resultado do último "Testar chave"
+let sugestaoIA = null;
+let abrirExemplo = null;  // definida na tela inicial  // respostas da IA pedidas na tela de categorização, ainda não salvas  // resultado do último "Testar chave"
 let loteIA = null;
 const temPrograma = !!window.sorter;
 
@@ -314,11 +315,11 @@ function telaInicio() {
   main.innerHTML = `<div class="inicio">
     <div class="card pad">
       <h2>Bem-vindo(a) ao Sorter</h2>
-      <p>Carregue a base em CSV. Você categoriza um texto por vez, com as orientações da pesquisa sempre à direita, e pode pedir
-         à <b>IA</b> que categorize um texto ou a base inteira. No fim, escolha as colunas e exporte o CSV.</p>
+      <p>Classifique suas unidades de pesquisa de forma prática e com IA, quando quiser!</p>
       ${salvo?.linhas?.length ? `<div class="info linha" style="justify-content:space-between">
           <span>Há um trabalho salvo: <b>${esc(salvo.arquivo)}</b> — ${salvo.linhas.filter(l => l.categorizado_em).length} de ${salvo.linhas.length} categorizados.</span>
-          <button class="primary small" id="continuar">Continuar</button></div>` : ""}
+          <span class="linha"><button class="perigo small" id="excluirSalvo" title="Apaga o trabalho salvo neste computador">Excluir</button>
+          <button class="primary small" id="continuar">Continuar</button></span></div>` : ""}
       <div class="campo" style="margin:14px 0">Seu nome
         <input type="text" id="nome" placeholder="Fica registrado em cada categorização" value="${esc(salvo?.avaliador || "")}" style="max-width:360px">
       </div>
@@ -328,11 +329,10 @@ function telaInicio() {
         <p style="margin:6px 0"><b>Clique para escolher o arquivo .csv</b> ou arraste-o para cá</p>
         <div class="status">Também serve um CSV exportado antes pelo Sorter, para continuar de onde parou.</div>
       </label>
-      <p class="status" style="text-align:center;margin-top:10px">ou <a href="#" id="exemplo">usar a base de exemplo (120 editoriais do Manchetômetro)</a></p>
       <div class="passos">
-        <div class="passo"><b>1 · Categorize</b>A base abre direto na categorização. Colunas, atores, valências e orientações se ajustam na engrenagem ⚙.</div>
-        <div class="passo"><b>2 · Use a IA (opcional)</b>Com a sua chave na aba API, a IA sugere presença e valência; você confere e confirma.</div>
-        <div class="passo"><b>3 · Exporte</b>Escolha as colunas que ficam no arquivo e salve o CSV.</div>
+        <div class="passo"><b>1 · Categorize</b></div>
+        <div class="passo"><b>2 · Use a IA (opcional)</b></div>
+        <div class="passo"><b>3 · Exporte</b></div>
       </div>
     </div>
     <p class="status" style="text-align:center">Os dados ficam neste computador. Só o texto enviado à IA sai dele, e só quando você a usa.</p>
@@ -360,12 +360,17 @@ function telaInicio() {
   z.ondragover = e => { e.preventDefault(); z.classList.add("sobre"); };
   z.ondragleave = () => z.classList.remove("sobre");
   z.ondrop = e => { e.preventDefault(); z.classList.remove("sobre"); lerArquivo(e.dataTransfer.files[0]); };
-  $("exemplo").onclick = async e => {
-    e.preventDefault();
+  // Base de exemplo: no menu Arquivo do programa
+  abrirExemplo = async () => {
     try {
       const texto = temPrograma ? await window.sorter.lerExemplo() : await (await fetch("../dados/base.csv")).text();
       iniciar(texto, "base.csv");
     } catch (err) { alert("Não foi possível abrir a base de exemplo (" + err.message + ")."); }
+  };
+  if ($("excluirSalvo")) $("excluirSalvo").onclick = () => {
+    const feitos = salvo.linhas.filter(l => l.categorizado_em).length;
+    if (!confirm(`Excluir o trabalho salvo "${salvo.arquivo}"${feitos ? ` (${feitos} texto${feitos === 1 ? "" : "s"} categorizado${feitos === 1 ? "" : "s"})` : ""}?\n\nIsso não pode ser desfeito. Se ainda não exportou o CSV, cancele e exporte antes.`)) return;
+    localStorage.removeItem(CHAVE_ESTADO); S = null; telaInicio(); toast("Trabalho salvo excluído.");
   };
   if ($("continuar")) $("continuar").onclick = () => {
     if (!nome()) { alert("Digite seu nome antes de começar."); $("nome").focus(); return; }
@@ -1054,6 +1059,10 @@ document.addEventListener("keydown", e => {
   if (!campo && e.key === "ArrowRight") irPara(S.atual + 1);
 });
 window.addEventListener("beforeunload", () => { if (S) salvar(true); });
+if (temPrograma && window.sorter.aoAbrirExemplo) window.sorter.aoAbrirExemplo(() => {
+  if (S) return alert('Para abrir a base de exemplo, clique antes em "Trocar base".');
+  abrirExemplo?.();
+});
 
 (async () => {
   for (const p of Object.keys(chaves)) {
