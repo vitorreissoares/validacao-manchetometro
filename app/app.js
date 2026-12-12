@@ -50,7 +50,15 @@ const CONFIG_PADRAO = {
   exportarSem: [],
 };
 
-// fallbacks: "default" pede à API que, se o modelo recusar um texto, outro modelo tente
+// Provedores de IA. No OpenRouter, qualquer modelo disponível lá (a lista vem da API dele).
+const PROVEDORES = {
+  openrouter: { nome: "OpenRouter", descricao: "qualquer modelo (GPT, Gemini, Llama, DeepSeek, Claude…)",
+                chaves: "https://openrouter.ai/settings/keys", site: "openrouter.ai", placeholder: "sk-or-…" },
+  anthropic:  { nome: "Anthropic", descricao: "modelos Claude, direto na Anthropic",
+                chaves: "https://platform.claude.com/settings/keys", site: "platform.claude.com", placeholder: "sk-ant-…" },
+};
+
+// Modelos da Anthropic. fallbacks: "default" pede à API que, se o modelo recusar um texto, outro modelo tente
 const MODELOS = [
   { id: "claude-opus-5-5",   nome: "Claude Opus 5.5 — mais preciso",         fallbacks: "default" },
   { id: "claude-sonnet-5-5", nome: "Claude Sonnet 5.5 — rápido, custo menor", fallbacks: "default" },
@@ -70,8 +78,12 @@ const CHAVE_ESTADO = "sorter:estado", CHAVE_CONFIG = "sorter:config", CHAVE_PREF
 let S = null;   // { arquivo, separador, colunas, colunasBase, linhas, atual, avaliador, config }
 let aba = "categorizar";
 let filtroLista = { status: "todos", busca: "" };
-let pref = lerJSON(CHAVE_PREF) || { modelo: MODELOS[0].id, lembrarChave: true, concorrencia: 3, escopo: "novos" };
-let chaveApi = "";
+let pref = Object.assign({ provedor: "openrouter", modelo: MODELOS[0].id, modeloOR: "", lembrarChave: true, concorrencia: 3, escopo: "novos" },
+                         lerJSON(CHAVE_PREF) || {});
+const chaves = { openrouter: "", anthropic: "" };   // uma chave por provedor
+const chaveApi = () => chaves[pref.provedor] || "";
+let modelosOR = null;   // lista de modelos do OpenRouter, carregada sob demanda
+let testeChave = null;  // resultado do último "Testar chave"
 let loteIA = null;
 const temPrograma = !!window.sorter;
 
@@ -106,6 +118,7 @@ function destacar(texto) {
   return html + esc(s.slice(ultimo));
 }
 
+function normalizar(s) { return String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase(); }
 function agora() { return new Date().toISOString().replace(/\.\d+Z$/, "Z"); }
 function clonar(o) { return JSON.parse(JSON.stringify(o)); }
 let toastTimer;
@@ -465,7 +478,7 @@ function telaCategorizar() {
   if ($("usarIA")) $("usarIA").onclick = () => { atores().forEach((a, k) => estado[k] = { presente: l["ia_" + colP(a)], valencia: l["ia_" + colV(a)] }); atualizarForm(); toast("Sugestão aplicada. Confira e salve."); };
   $("pedirIA").onclick = async e => {
     const bt = e.currentTarget;
-    if (!chaveApi) { alert('Informe a chave da API na aba "API".'); aba = "api"; render(); return; }
+    if (!chaveApi() || !modeloAtual()) { alert('Informe a chave e o modelo na aba "API".'); aba = "api"; render(); return; }
     document.querySelectorAll("[data-conteudo]").forEach(t => { l[t.dataset.conteudo] = t.value.trim(); });
     bt.disabled = true; bt.textContent = "Consultando a IA…";
     const r = await sugerirLinha(l);
@@ -596,19 +609,26 @@ function promptUsuario(l) {
 
 async function sugerirLinha(l) {
   if (!temPrograma) return { erro: "a IA só funciona no aplicativo instalado." };
-  const modelo = MODELOS.find(m => m.id === pref.modelo) || MODELOS[0];
-  const r = await window.sorter.categorizar({ chave: chaveApi, modelo: modelo.id, fallbacks: modelo.fallbacks,
+  const modelo = modeloAtual();
+  if (!modelo) return { erro: "escolha um modelo na aba API." };
+  const r = await window.sorter.categorizar({ provedor: pref.provedor, chave: chaveApi(), modelo,
+    fallbacks: pref.provedor === "anthropic" ? (MODELOS.find(m => m.id === modelo) || {}).fallbacks : null,
     sistema: promptSistema(), usuario: promptUsuario(l), esquema: esquema() });
   if (r.erro) return r;
   let j;
-  try { j = JSON.parse(r.texto); } catch { return { erro: "a resposta da IA não veio no formato esperado." }; }
+  try { j = JSON.parse(r.texto); } catch { return { erro: "a resposta da IA não veio no formato esperado (JSON)." }; }
+  // Outros modelos às vezes escrevem "nao", "SIM", "contraria": compara sem acento nem maiúsculas
+  const igual = (x, y) => normalizar(x) === normalizar(y);
+  const respostas = {};
   for (const a of atores()) {
-    const p = j[colP(a)], v = j[colV(a)];
-    if (p !== SIM && p !== NAO) return { erro: "resposta da IA sem presença para " + a.nome };
-    l["ia_" + colP(a)] = p;
-    l["ia_" + colV(a)] = p === SIM && valencias().some(x => x.valor === v) ? v : "";
+    const p = [SIM, NAO].find(x => igual(x, j[colP(a)]));
+    if (!p) return { erro: "a resposta da IA não trouxe a presença de " + a.nome + "." };
+    const v = valencias().find(x => igual(x.valor, j[colV(a)]));
+    respostas["ia_" + colP(a)] = p;
+    respostas["ia_" + colV(a)] = p === SIM && v ? v.valor : "";
   }
-  Object.assign(l, { ia_confianca: j.confianca || "", ia_justificativa: String(j.justificativa || "").trim(), ia_modelo: r.modelo || modelo.id, ia_em: agora() });
+  Object.assign(l, respostas, { ia_confianca: String(j.confianca || ""), ia_justificativa: String(j.justificativa || "").trim(),
+    ia_modelo: r.modelo || modelo, ia_em: agora() });
   return {};
 }
 
@@ -620,16 +640,33 @@ async function sugerirLinha(l) {
 function telaAPI() {
   const c = contagem(), alvo = alvoLote(), rodando = !!loteIA && !loteIA.fim;
   const curtos = S.linhas.filter(l => C().colunasConteudo.map(x => l[x] || "").join(" ").length < 300).length;
+  const prov = PROVEDORES[pref.provedor];
+  if (pref.provedor === "openrouter" && !modelosOR && temPrograma) carregarModelosOR();
   moldura(`<div class="card">
     <div class="secao">
-      <h3>Chave da API da sua IA</h3>
-      <p class="status">O Sorter usa os modelos Claude, da Anthropic. Cada pessoa usa a própria chave, criada em
-        <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>. O uso é cobrado na conta dessa chave.</p>
-      <div class="linha"><input type="password" id="chave" placeholder="sk-ant-…" value="${esc(chaveApi)}" style="flex:1;min-width:260px" autocomplete="off">
-        <label class="status linha" style="gap:6px"><input type="checkbox" id="lembrar" ${pref.lembrarChave ? "checked" : ""}> lembrar neste computador</label></div>
-      <p class="status">${pref.lembrarChave ? "A chave fica guardada neste computador, criptografada pelo sistema." : "A chave é esquecida ao fechar o Sorter."} Ela só é enviada à API da Anthropic.</p>
-      <div class="linha" style="margin-top:10px">
-        <div class="campo">Modelo<select id="modelo">${MODELOS.map(m => `<option value="${m.id}" ${pref.modelo === m.id ? "selected" : ""}>${esc(m.nome)}</option>`).join("")}</select></div>
+      <h3>Sua IA</h3>
+      <p class="status">Cada pessoa usa a própria chave de API. O uso é cobrado na conta dessa chave.</p>
+      <div class="linha" style="gap:10px;margin:8px 0 12px">${Object.entries(PROVEDORES).map(([id, p]) => `
+        <label class="col-opcao ${pref.provedor === id ? "marcada" : ""}" style="flex:1;min-width:260px">
+          <input type="radio" name="provedor" value="${id}" ${pref.provedor === id ? "checked" : ""}>
+          <span><b>${p.nome}</b><small style="white-space:normal;max-width:none">${p.descricao}</small></span></label>`).join("")}
+      </div>
+      <div class="campo">Chave da API ${prov.nome}
+        <div class="linha"><input type="password" id="chave" placeholder="${prov.placeholder}" value="${esc(chaveApi())}" style="flex:1;min-width:260px" autocomplete="off">
+          <button class="ghost small" id="testar">Testar chave</button>
+          <label class="status linha" style="gap:6px"><input type="checkbox" id="lembrar" ${pref.lembrarChave ? "checked" : ""}> lembrar neste computador</label></div>
+      </div>
+      ${testeChave ? `<div class="${testeChave.ok ? "info" : "aviso"}">${esc(testeChave.ok || testeChave.erro)}</div>` : ""}
+      <p class="status">Crie a chave em <a href="${prov.chaves}" target="_blank" rel="noopener">${prov.site}</a>.
+        ${pref.lembrarChave ? "A chave fica guardada neste computador, criptografada pelo sistema." : "A chave é esquecida ao fechar o Sorter."} Ela só é enviada ao ${prov.nome}.</p>
+      <div class="linha" style="margin-top:10px;align-items:flex-start">
+        ${pref.provedor === "openrouter" ? `
+        <div class="campo" style="flex:1;min-width:320px">Modelo
+          <input type="text" id="modeloOR" list="listaModelos" value="${esc(pref.modeloOR)}" placeholder="digite para buscar, ex.: gpt, gemini, llama, claude…" autocomplete="off">
+          <datalist id="listaModelos">${(modelosOR?.modelos || []).map(m => `<option value="${esc(m.id)}">${esc(m.nome)}${m.entrada !== null ? ` — US$ ${preco(m.entrada)} / ${preco(m.saida)} por milhão de tokens` : ""}</option>`).join("")}</datalist>
+          <span class="status" id="infoModelo" style="font-weight:400">${infoModeloOR()}</span>
+        </div>` : `
+        <div class="campo">Modelo<select id="modelo">${MODELOS.map(m => `<option value="${m.id}" ${pref.modelo === m.id ? "selected" : ""}>${esc(m.nome)}</option>`).join("")}</select></div>`}
         <div class="campo">Textos ao mesmo tempo<input type="number" id="conc" min="1" max="8" value="${pref.concorrencia}" style="width:90px"></div>
       </div>
       ${!temPrograma ? '<div class="aviso">A IA só funciona no aplicativo instalado.</div>' : ""}
@@ -660,12 +697,21 @@ function telaAPI() {
     <div class="secao">${concordanciaHTML()}</div>
   </div>`);
 
-  $("chave").onchange = e => { chaveApi = e.target.value.trim(); guardarChave(); };
-  $("lembrar").onchange = e => { pref.lembrarChave = e.target.checked; salvarPref(); guardarChave(); telaAPI(); };
-  $("modelo").onchange = e => { pref.modelo = e.target.value; salvarPref(); };
+  document.querySelectorAll("input[name=provedor]").forEach(r => r.onchange = () => { pref.provedor = r.value; testeChave = null; salvarPref(); telaAPI(); });
+  $("chave").onchange = e => { chaves[pref.provedor] = e.target.value.trim(); testeChave = null; guardarChave(); };
+  $("testar").onclick = async () => {
+    chaves[pref.provedor] = $("chave").value.trim(); guardarChave();
+    if (!temPrograma) return;
+    $("testar").disabled = true; $("testar").textContent = "Testando…";
+    testeChave = await window.sorter.testarChave({ provedor: pref.provedor, chave: chaveApi() });
+    telaAPI();
+  };
+  $("lembrar").onchange = e => { pref.lembrarChave = e.target.checked; salvarPref(); Object.keys(chaves).forEach(guardarChave); telaAPI(); };
+  if ($("modelo")) $("modelo").onchange = e => { pref.modelo = e.target.value; salvarPref(); };
+  if ($("modeloOR")) $("modeloOR").oninput = e => { pref.modeloOR = e.target.value.trim(); salvarPref(); $("infoModelo").innerHTML = infoModeloOR(); };
   $("conc").onchange = e => { pref.concorrencia = Math.min(8, Math.max(1, Number(e.target.value) || 3)); salvarPref(); };
   $("escopo").onchange = e => { pref.escopo = e.target.value; salvarPref(); telaAPI(); };
-  $("rodar").onclick = () => { chaveApi = $("chave").value.trim(); guardarChave(); rodarLote(); };
+  $("rodar").onclick = () => { chaves[pref.provedor] = $("chave").value.trim(); guardarChave(); rodarLote(); };
   $("parar").onclick = () => { if (loteIA) { loteIA.parar = true; loteIA.log.push("Parando depois dos textos em andamento…"); telaAPI(); } };
   $("aceitar").onclick = () => {
     const alvoA = S.linhas.filter(l => status(l) === "ia");
@@ -678,19 +724,46 @@ function telaAPI() {
   };
 }
 
-function guardarChave() {
-  sessionStorage.setItem("sorter:chave", chaveApi);
-  if (temPrograma) window.sorter.guardarChave(pref.lembrarChave ? chaveApi : "");
+function guardarChave(provedor = pref.provedor) {
+  sessionStorage.setItem("sorter:chave:" + provedor, chaves[provedor] || "");
+  if (temPrograma) window.sorter.guardarChave(provedor, pref.lembrarChave ? chaves[provedor] || "" : "");
+}
+
+function modeloAtual() { return pref.provedor === "openrouter" ? pref.modeloOR : pref.modelo; }
+function nomeModeloAtual() {
+  if (pref.provedor === "anthropic") return (MODELOS.find(m => m.id === pref.modelo) || {}).nome?.split(" —")[0] || pref.modelo;
+  return `${pref.modeloOR}, pelo OpenRouter`;
+}
+function preco(v) { return v === null || v === undefined ? "?" : v.toLocaleString("pt-BR", { maximumFractionDigits: v < 1 ? 3 : 2 }); }
+
+async function carregarModelosOR() {
+  modelosOR = { carregando: true, modelos: [] };
+  const r = await window.sorter.modelosOpenRouter();
+  modelosOR = r.erro ? { erro: r.erro, modelos: [] } : { modelos: r.modelos };
+  if (aba === "api") telaAPI();
+}
+
+function infoModeloOR() {
+  if (!modelosOR || modelosOR.carregando) return "Carregando a lista de modelos do OpenRouter…";
+  if (modelosOR.erro) return `Não foi possível carregar a lista (${esc(modelosOR.erro)}). Digite o id do modelo, como aparece no site do OpenRouter.`;
+  if (!pref.modeloOR) return `${modelosOR.modelos.length} modelos disponíveis. Digite parte do nome para buscar.`;
+  const m = modelosOR.modelos.find(x => x.id === pref.modeloOR);
+  if (!m) return "Modelo fora da lista do OpenRouter. Confira o id.";
+  const partes = [`<b>${esc(m.nome)}</b>`];
+  if (m.entrada !== null) partes.push(`US$ ${preco(m.entrada)} (entrada) e ${preco(m.saida)} (saída) por milhão de tokens`);
+  if (m.contexto) partes.push(`contexto de ${m.contexto.toLocaleString("pt-BR")} tokens`);
+  if (m.estruturado === false) partes.push("sem saída estruturada: o Sorter pede o JSON por instrução, o que pode falhar mais");
+  return partes.join(" · ");
 }
 
 function alvoLote() { return pref.escopo === "todos" ? S.linhas.slice() : S.linhas.filter(l => status(l) === "pendente"); }
 
 async function rodarLote() {
-  if (!chaveApi) { alert("Informe a chave da API."); $("chave").focus(); return; }
+  if (!chaveApi()) { alert("Informe a chave da API."); $("chave").focus(); return; }
+  if (!modeloAtual()) { alert("Escolha o modelo."); return; }
   const fila = alvoLote();
   if (!fila.length) return;
-  const modelo = MODELOS.find(m => m.id === pref.modelo) || MODELOS[0];
-  if (!confirm(`Enviar ${fila.length} textos à IA (${modelo.nome.split(" —")[0]})? O uso é cobrado na conta da chave informada.`)) return;
+  if (!confirm(`Enviar ${fila.length} textos à IA (${nomeModeloAtual()})? O uso é cobrado na conta da chave informada.`)) return;
   loteIA = { parar: false, feitos: 0, total: fila.length, erros: 0, log: [], fim: false };
   const atualizar = () => { if (aba === "api") telaAPI(); atualizarTopo(); };
   atualizar();
@@ -988,7 +1061,9 @@ document.addEventListener("keydown", e => {
 window.addEventListener("beforeunload", () => { if (S) salvar(true); });
 
 (async () => {
-  chaveApi = sessionStorage.getItem("sorter:chave") || (temPrograma ? await window.sorter.lerChave() : "") || "";
+  for (const p of Object.keys(chaves)) {
+    chaves[p] = sessionStorage.getItem("sorter:chave:" + p) || (temPrograma ? await window.sorter.lerChave(p) : "") || "";
+  }
   const salvo = lerJSON(CHAVE_ESTADO);
   if (salvo?.linhas?.length && salvo.avaliador && salvo.config) { S = salvo; completarConfig(S.config); garantirColunas(); }
   render();

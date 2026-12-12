@@ -6,7 +6,9 @@ contextBridge.exposeInMainWorld("sorter", {
   salvarArquivo: dados => ipcRenderer.invoke("salvar-arquivo", dados),
   lerExemplo: () => ipcRenderer.invoke("ler-exemplo"),
   mostrarArquivo: caminho => ipcRenderer.invoke("mostrar-arquivo", caminho),
-  lerChave: () => ipcRenderer.invoke("chave-ler"),
-  guardarChave: chave => ipcRenderer.invoke("chave-guardar", chave),
+  lerChave: provedor => ipcRenderer.invoke("chave-ler", provedor),
+  guardarChave: (provedor, chave) => ipcRenderer.invoke("chave-guardar", provedor, chave),
   categorizar: pedido => ipcRenderer.invoke("ia-categorizar", pedido),
+  modelosOpenRouter: () => ipcRenderer.invoke("openrouter-modelos"),
+  testarChave: pedido => ipcRenderer.invoke("testar-chave", pedido),
 });

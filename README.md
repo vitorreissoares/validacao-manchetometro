@@ -48,11 +48,19 @@ O progresso fica salvo no computador automaticamente. Mesmo assim, exporte o CSV
 
 ## IA: chave de API de cada validador
 
-Na aba **API**, cada pessoa informa a **própria chave da API da Anthropic** (modelos Claude), que pode ser criada em
-[platform.claude.com](https://platform.claude.com/settings/keys). O uso é cobrado na conta dessa chave.
-Se "lembrar neste computador" estiver marcado, a chave fica guardada criptografada pelo sistema. Ela só é enviada à API da Anthropic.
+Na aba **API**, cada pessoa escolhe o provedor e informa a **própria chave de API**. O uso é cobrado na conta dessa chave.
 
-- **Modelos:** Claude Opus 5.5 (padrão, o mais preciso), Claude Sonnet 5.5 (mais rápido, custo menor) ou Claude Haiku 5.5 (o mais barato).
+- **OpenRouter** (padrão): dá acesso a **qualquer modelo** disponível no OpenRouter (GPT, Gemini, Llama, DeepSeek, Mistral, Claude…).
+  Crie a chave em [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys). No campo **Modelo**, digite parte do nome
+  para buscar na lista (ela vem do próprio OpenRouter, com preço por milhão de tokens e tamanho do contexto), ou cole o id do
+  modelo como aparece no site (ex.: `openai/gpt-4o`, `google/gemini-2.5-pro`, `anthropic/claude-sonnet-4.5`).
+- **Anthropic**: modelos Claude direto na Anthropic, com chave criada em [platform.claude.com](https://platform.claude.com/settings/keys).
+  Modelos: Claude Opus 5.5 (o mais preciso), Claude Sonnet 5.5 (mais rápido, custo menor) ou Claude Haiku 5.5 (o mais barato).
+
+O botão **Testar chave** confere se a chave funciona (no OpenRouter, mostra também o crédito usado e o limite).
+Cada provedor tem sua chave. Se "lembrar neste computador" estiver marcado, elas ficam guardadas criptografadas pelo sistema
+e cada uma só é enviada ao seu provedor.
+
 - **Categorizar com IA:** roda os textos ainda sem sugestão (ou todos), em paralelo, com botão **Parar**.
 - As sugestões ficam nas colunas `ia_…`, com `ia_confianca`, `ia_justificativa`, `ia_modelo` e `ia_em`, e **não** alteram a categorização humana.
   Para validar em bloco, use **Aceitar sugestões da IA**. O avaliador fica registrado como "Nome (aceitou IA)".
@@ -62,10 +70,13 @@ Se "lembrar neste computador" estiver marcado, a chave fica guardada criptografa
 > Inclua o texto completo numa coluna do CSV ou cole-o na tela de categorização.
 
 Detalhes técnicos:
-- A chamada à API é feita pelo programa (não pela janela), com o SDK oficial da Anthropic.
-- A saída é estruturada (JSON Schema, montado a partir dos atores e valências configurados), com esforço `medium`.
-- As orientações vão no prompt de sistema, com cache.
-- No Opus e no Sonnet, o fallback do lado do servidor (`fallbacks: "default"`) passa o texto a outro modelo se o escolhido se recusar a categorizá-lo.
+- A chamada à API é feita pelo programa (não pela janela).
+- A resposta é um JSON montado a partir dos atores e valências configurados. As orientações vão no prompt de sistema.
+- **OpenRouter:** o Sorter pede saída estruturada (`response_format` com JSON Schema). Se o modelo não aceitar, repete o pedido
+  só com a instrução de responder em JSON e lê a resposta com tolerância (ignora blocos de código, maiúsculas e acentos).
+  Modelos pequenos podem errar o formato: nesse caso o texto fica sem sugestão e o erro aparece na tela.
+- **Anthropic:** SDK oficial, saída estruturada com esforço `medium` e prompt de sistema em cache. No Opus e no Sonnet, o
+  fallback do lado do servidor (`fallbacks: "default"`) passa o texto a outro modelo se o escolhido se recusar a categorizá-lo.
 
 ## Vários validadores
 
@@ -88,7 +99,7 @@ npm start
 
 | Arquivo | O que é |
 |---|---|
-| `main.js`, `preload.js` | Programa (Electron): janela, arquivos, chave da API e chamadas à IA |
+| `main.js`, `preload.js` | Programa (Electron): janela, arquivos, chaves de API e chamadas à IA (OpenRouter e Anthropic) |
 | `app/` | Interface: `index.html`, `estilo.css`, `app.js` (configuração padrão no topo), `logo.svg` |
 | `build/icon.png` | Ícone do aplicativo |
 | `build/testar.js` | Teste do programa montado (usado no GitHub Actions) |
