@@ -67,7 +67,7 @@ const MODELOS = [
 
 const SIM = "Sim", NAO = "Não", NAO_SE_APLICA = "Não se aplica";
 const CONTROLE = ["duvida", "observacoes", "avaliador", "categorizado_em"];
-const IA_EXTRAS = ["ia_confianca", "ia_justificativa", "ia_modelo", "ia_em"];
+const COL_IA = "IA";   // "Sim" quando a categorização veio da IA, "Não" quando foi feita por uma pessoa
 const CHAVE_ESTADO = "sorter:estado", CHAVE_CONFIG = "sorter:config", CHAVE_PREF = "sorter:preferencias";
 
 
@@ -83,7 +83,8 @@ let pref = Object.assign({ provedor: "openrouter", modelo: MODELOS[0].id, modelo
 const chaves = { openrouter: "", anthropic: "" };   // uma chave por provedor
 const chaveApi = () => chaves[pref.provedor] || "";
 let modelosOR = null;   // lista de modelos do OpenRouter, carregada sob demanda
-let testeChave = null;  // resultado do último "Testar chave"
+let testeChave = null;
+let sugestaoIA = null;  // respostas da IA pedidas na tela de categorização, ainda não salvas  // resultado do último "Testar chave"
 let loteIA = null;
 const temPrograma = !!window.sorter;
 
@@ -158,14 +159,34 @@ const valencias = () => C().valencias;
 const colP = a => a.prefixo + "_presente";
 const colV = a => a.prefixo + "_valencia";
 function colunasCategorizacao() { return [...atores().flatMap(a => [colP(a), colV(a)]), "duvida", "observacoes"]; }
-function colunasIA() { return [...atores().flatMap(a => ["ia_" + colP(a), "ia_" + colV(a)]), ...IA_EXTRAS]; }
-function colunasGeradas() { return new Set([...colunasCategorizacao(), "avaliador", "categorizado_em", ...colunasIA()]); }
+const COLUNAS_CONTROLE = ["avaliador", "categorizado_em", COL_IA];
+function colunasGeradas() { return new Set([...colunasCategorizacao(), ...COLUNAS_CONTROLE]); }
 
 // Garante que todas as colunas usadas pela configuração existem
 function garantirColunas() {
-  const precisa = [...C().colunasConteudo, ...colunasCategorizacao(), "avaliador", "categorizado_em", ...colunasIA()];
+  migrarColunasIA();
+  const precisa = [...C().colunasConteudo, ...colunasCategorizacao(), ...COLUNAS_CONTROLE];
   precisa.forEach(c => { if (!S.colunas.includes(c)) S.colunas.push(c); });
   S.linhas.forEach(l => S.colunas.forEach(c => { if (l[c] === undefined) l[c] = ""; }));
+  // Textos categorizados antes da coluna IA existir foram feitos por uma pessoa
+  S.linhas.forEach(l => { if (!l[COL_IA] && validado(l)) l[COL_IA] = NAO; });
+}
+
+// Versões até a 1.0.4 guardavam as sugestões da IA em colunas ia_… separadas.
+// Agora a IA preenche as próprias colunas de categorização e a coluna IA diz quem categorizou.
+function migrarColunasIA() {
+  if (!S.colunas.some(c => /^ia_/.test(c)) && !S.linhas.some(l => Object.keys(l).some(c => /^ia_/.test(c)))) return;
+  S.linhas.forEach(l => {
+    const humano = validado(l);
+    if (humano) l[COL_IA] = /\(aceitou IA\)/.test(l.avaliador || "") ? SIM : NAO;
+    else if (atores().length && atores().every(a => l["ia_" + colP(a)])) {
+      atores().forEach(a => { l[colP(a)] = l["ia_" + colP(a)]; l[colV(a)] = l["ia_" + colV(a)] || ""; });
+      l[COL_IA] = SIM; l.avaliador = l.avaliador || S.avaliador || ""; l.categorizado_em = l.ia_em || agora();
+    }
+    if (l.avaliador) l.avaliador = l.avaliador.replace(/\s*\(aceitou IA\)/, "");
+    Object.keys(l).filter(c => /^ia_/.test(c)).forEach(c => delete l[c]);
+  });
+  S.colunas = S.colunas.filter(c => !/^ia_/.test(c));
 }
 
 
@@ -241,18 +262,23 @@ function carregarBase(texto, arquivo, avaliador) {
    Situação de cada texto
    ========================================================= */
 
+// validado = já categorizado (por uma pessoa ou pela IA); a coluna IA diz quem fez
 function validado(l) { return !!l.categorizado_em || (atores().length > 0 && atores().every(a => l[colP(a)])); }
-function temIA(l) { return atores().length > 0 && atores().every(a => l["ia_" + colP(a)]); }
-function status(l) { return validado(l) ? "validado" : temIA(l) ? "ia" : "pendente"; }
-const NOME_STATUS = { validado: "Validado", ia: "Sugerido pela IA", pendente: "Pendente" };
-function categoria(l, prefixo, a) {
-  const p = l[prefixo + colP(a)]; if (!p) return "";
-  return p === NAO ? "Ausente" : (l[prefixo + colV(a)] || "?");
+function status(l) { return !validado(l) ? "pendente" : l[COL_IA] === SIM ? "ia" : "validado"; }
+const NOME_STATUS = { validado: "Por pessoa", ia: "Pela IA", pendente: "Pendente" };
+function categoria(l, a) {
+  const p = l[colP(a)]; if (!p) return "";
+  return p === NAO ? "Ausente" : (l[colV(a)] || "?");
 }
-function diverge(l) { return validado(l) && temIA(l) && atores().some(a => categoria(l, "", a) !== categoria(l, "ia_", a)); }
 function proximoPendente(depoisDe) {
   const n = S.linhas.length;
   for (let k = 1; k <= n; k++) { const i = (depoisDe + k + n) % n; if (!validado(S.linhas[i])) return i; }
+  return null;
+}
+// Próximo texto a analisar: o próximo pendente ou categorizado pela IA (ainda não visto por uma pessoa), seguindo a ordem
+function proximoParaAnalise(depoisDe) {
+  const n = S.linhas.length;
+  for (let k = 1; k < n; k++) { const i = (depoisDe + k) % n; if (status(S.linhas[i]) !== "validado") return i; }
   return null;
 }
 function contagem() {
@@ -271,8 +297,8 @@ function atualizarTopo() {
   $("abas").classList.toggle("hidden", !on); $("acoesTopo").classList.toggle("hidden", !on);
   if (!on) { $("quem").textContent = "Categorização de textos"; return; }
   const c = contagem();
-  $("stats").textContent = `${c.validado} de ${c.total} validados` + (c.ia ? ` · ${c.ia} com sugestão da IA` : "") + (c.duvida ? ` · ${c.duvida} com dúvida` : "");
-  $("barFill").style.width = (c.total ? Math.round(100 * c.validado / c.total) : 0) + "%";
+  $("stats").textContent = `${c.validado + c.ia} de ${c.total} categorizados` + (c.ia ? ` · ${c.ia} pela IA` : "") + (c.duvida ? ` · ${c.duvida} com dúvida` : "");
+  $("barFill").style.width = (c.total ? Math.round(100 * (c.validado + c.ia) / c.total) : 0) + "%";
   $("quem").innerHTML = `${esc(C().projeto || S.arquivo)} · <a href="#" id="trocarNome" title="Trocar o nome">${esc(S.avaliador || "sem nome")}</a>`;
   $("trocarNome").onclick = async e => { e.preventDefault(); const n = await pedirTexto("Seu nome", S.avaliador, "Fica registrado em cada categorização."); if (n?.trim()) { S.avaliador = n.trim(); salvar(); atualizarTopo(); } };
   document.querySelectorAll("#abas button").forEach(b => b.classList.toggle("ativo", b.dataset.aba === aba));
@@ -289,9 +315,9 @@ function telaInicio() {
     <div class="card pad">
       <h2>Bem-vindo(a) ao Sorter</h2>
       <p>Carregue a base em CSV. Você categoriza um texto por vez, com as orientações da pesquisa sempre à direita, e pode pedir
-         à <b>IA</b> uma sugestão para cada texto ou para a base inteira. No fim, escolha as colunas e exporte o CSV.</p>
+         à <b>IA</b> que categorize um texto ou a base inteira. No fim, escolha as colunas e exporte o CSV.</p>
       ${salvo?.linhas?.length ? `<div class="info linha" style="justify-content:space-between">
-          <span>Há um trabalho salvo: <b>${esc(salvo.arquivo)}</b> — ${salvo.linhas.filter(l => l.categorizado_em).length} de ${salvo.linhas.length} validados.</span>
+          <span>Há um trabalho salvo: <b>${esc(salvo.arquivo)}</b> — ${salvo.linhas.filter(l => l.categorizado_em).length} de ${salvo.linhas.length} categorizados.</span>
           <button class="primary small" id="continuar">Continuar</button></div>` : ""}
       <div class="campo" style="margin:14px 0">Seu nome
         <input type="text" id="nome" placeholder="Fica registrado em cada categorização" value="${esc(salvo?.avaliador || "")}" style="max-width:360px">
@@ -401,15 +427,15 @@ function telaCategorizar() {
       : `<textarea data-conteudo="${esc(c)}" placeholder="Vazio. Se quiser, cole aqui o conteúdo (fica salvo na coluna ${esc(c)} e é lido pela IA)."></textarea>`}</div>`;
   }).join("");
 
-  const ia = temIA(l) ? `<div class="sugestao">
-      <div class="cab"><b>✦ Sugestão da IA</b><span class="status">${esc(l.ia_modelo)} · confiança ${esc(l.ia_confianca || "?")}</span></div>
-      <div>${atores().map(a => tagCategoria(a, categoria(l, "ia_", a))).join("")}</div>
-      ${l.ia_justificativa ? `<div class="just">${esc(l.ia_justificativa)}</div>` : ""}
-      <div class="linha" style="margin-top:8px"><button class="ghost small" id="usarIA">Usar a sugestão no formulário</button>
+  const sug = sugestaoIA && sugestaoIA.i === l._i ? sugestaoIA : null;
+  const ia = sug ? `<div class="sugestao">
+      <div class="cab"><b>✦ Respostas da IA no formulário</b><span class="status">${esc(sug.modelo)} · confiança ${esc(sug.confianca || "?")}</span></div>
+      ${sug.justificativa ? `<div class="just">${esc(sug.justificativa)}</div>` : ""}
+      <div class="linha" style="margin-top:8px"><span class="status">Confira e salve. Se você mudar alguma resposta, a coluna IA fica “${NAO}”.</span>
       <button class="ghost small" id="pedirIA">Pedir de novo</button></div>
     </div>` : `<div class="sugestao linha" style="justify-content:space-between">
-      <span>Quer uma sugestão da IA para este texto?</span>
-      <button class="roxo small" id="pedirIA">✦ Sugerir com IA</button></div>`;
+      <span>${st === "ia" ? "Este texto foi categorizado pela IA. Confira as respostas e salve." : "Quer que a IA categorize este texto?"}</span>
+      <button class="roxo small" id="pedirIA">✦ ${st === "ia" ? "Pedir de novo à IA" : "Categorizar com IA"}</button></div>`;
 
   const questoes = atores().map((a, k) => `
     <div class="questao" data-ator="${k}">
@@ -449,15 +475,14 @@ function telaCategorizar() {
       <div class="rodape">
         <div><span class="falta" id="falta"></span><div class="atalho">Ctrl + Enter salva · ← → navegam (fora dos campos de texto)</div></div>
         <div class="linha">
-          ${st === "validado" ? '<button class="perigo small" id="limpar" title="Apaga a categorização humana deste texto">Desfazer validação</button>' : ""}
-          <button class="primary" id="salvar">${st === "validado" ? "Salvar alterações" : "Salvar e próximo pendente"}</button>
+          ${st !== "pendente" ? '<button class="perigo small" id="limpar" title="Apaga a categorização deste texto">Apagar categorização</button>' : ""}
+          <button class="primary" id="salvar">Salvar e próximo</button>
         </div>
       </div>
     </article>`);
 
-  // Formulário: resposta humana; sem ela, a sugestão da IA vem pré-preenchida
-  const pre = validado(l) ? "" : temIA(l) ? "ia_" : null;
-  atores().forEach((a, k) => { estado[k] = pre === null ? { presente: "", valencia: "" } : { presente: l[pre + colP(a)] || "", valencia: l[pre + colV(a)] || "" }; });
+  // Formulário: respostas da IA pedidas agora; senão, o que já está salvo
+  atores().forEach((a, k) => { estado[k] = sug ? { ...sug.respostas[k] } : { presente: l[colP(a)] || "", valencia: l[colV(a)] || "" }; });
   $("duvida").checked = !!l.duvida; $("observacoes").value = l.observacoes || "";
 
   document.querySelectorAll(".questao[data-ator]").forEach(q => {
@@ -469,21 +494,21 @@ function telaCategorizar() {
   document.querySelectorAll("[data-conteudo]").forEach(t => t.onchange = () => { l[t.dataset.conteudo] = t.value.trim(); salvar(); });
   $("salvar").onclick = salvarCategorizacao;
   if ($("limpar")) $("limpar").onclick = () => {
-    if (!confirm("Apagar a categorização humana deste texto? A sugestão da IA, se houver, continua.")) return;
-    [...colunasCategorizacao(), "avaliador", "categorizado_em"].forEach(c => l[c] = "");
+    if (!confirm("Apagar a categorização deste texto?")) return;
+    [...colunasCategorizacao(), ...COLUNAS_CONTROLE].forEach(c => l[c] = "");
+    sugestaoIA = null;
     salvar(); render();
   };
   $("anterior").onclick = () => irPara(S.atual - 1);
   $("seguinte").onclick = () => irPara(S.atual + 1);
-  if ($("usarIA")) $("usarIA").onclick = () => { atores().forEach((a, k) => estado[k] = { presente: l["ia_" + colP(a)], valencia: l["ia_" + colV(a)] }); atualizarForm(); toast("Sugestão aplicada. Confira e salve."); };
   $("pedirIA").onclick = async e => {
     const bt = e.currentTarget;
     if (!chaveApi() || !modeloAtual()) { alert('Informe a chave e o modelo na aba "API".'); aba = "api"; render(); return; }
     document.querySelectorAll("[data-conteudo]").forEach(t => { l[t.dataset.conteudo] = t.value.trim(); });
     bt.disabled = true; bt.textContent = "Consultando a IA…";
     const r = await sugerirLinha(l);
-    if (r.erro) { bt.disabled = false; bt.textContent = "✦ Sugerir com IA"; alert("A IA não respondeu: " + r.erro); return; }
-    salvar(); render(); toast("Sugestão recebida.");
+    if (r.erro) { bt.disabled = false; bt.textContent = "✦ Categorizar com IA"; alert("A IA não respondeu: " + r.erro); return; }
+    sugestaoIA = { i: l._i, ...r }; salvar(); render(); toast("A IA respondeu. Confira e salve.");
   };
   atualizarForm();
 }
@@ -498,14 +523,15 @@ function atualizarForm() {
   const l = S.linhas[S.atual];
   atores().forEach((a, k) => {
     const q = document.querySelector(`.questao[data-ator="${k}"]`), e = estado[k];
-    const iaP = l["ia_" + colP(a)], iaV = l["ia_" + colV(a)];
+    const sug = sugestaoIA && sugestaoIA.i === l._i ? sugestaoIA.respostas[k] : l[COL_IA] === SIM ? { presente: l[colP(a)], valencia: l[colV(a)] } : {};
+    const iaP = sug.presente, iaV = sug.valencia;
     q.querySelectorAll("[data-presente]").forEach(b => { b.classList.toggle("on", b.dataset.presente === e.presente); b.classList.toggle("ia-marcou", b.dataset.presente === iaP); });
     q.querySelectorAll("[data-valencia]").forEach(b => { b.classList.toggle("on", b.dataset.valencia === e.valencia); b.classList.toggle("ia-marcou", iaP === SIM && b.dataset.valencia === iaV); });
     q.querySelector(".sub").classList.toggle("hidden", e.presente !== SIM);
     q.querySelector(".feito").textContent = (e.presente === NAO || (e.presente === SIM && e.valencia)) ? "✓" : "";
   });
   const f = pendencias();
-  $("falta").textContent = f.length ? "Falta: " + f.join(", ") : (temIA(l) && !validado(l) ? "Pré-preenchido com a sugestão da IA (sublinhado roxo). Confira antes de salvar." : "Tudo respondido.");
+  $("falta").textContent = f.length ? "Falta: " + f.join(", ") : (respostasDaIA(l) ? "Respostas da IA (sublinhado roxo). Confira antes de salvar." : "Tudo respondido.");
   $("salvar").disabled = f.length > 0;
 }
 
@@ -514,18 +540,27 @@ function salvarCategorizacao() {
   const l = S.linhas[S.atual], dv = $("duvida").checked, obs = $("observacoes").value.trim();
   if (dv && !obs && !confirm("Você marcou dúvida sem escrever observações. Salvar assim mesmo?")) return;
   document.querySelectorAll("[data-conteudo]").forEach(t => { l[t.dataset.conteudo] = t.value.trim(); });
-  const eraValidado = validado(l);
+  const daIA = respostasDaIA(l);   // a pessoa só confirmou o que a IA respondeu
   atores().forEach((a, k) => { l[colP(a)] = estado[k].presente; l[colV(a)] = estado[k].presente === SIM ? estado[k].valencia : ""; });
   l.duvida = dv ? SIM : ""; l.observacoes = obs; l.avaliador = S.avaliador; l.categorizado_em = agora();
+  l[COL_IA] = daIA ? SIM : NAO;
+  sugestaoIA = null;
   salvar(true);
-  if (eraValidado) { toast("Alterações salvas."); render(); return; }
-  const prox = proximoPendente(S.atual);
-  toast(prox === null ? "Salvo. Todos os textos estão validados! 🎉 Exporte o CSV." : "Salvo.");
+  const prox = proximoParaAnalise(S.atual);
+  toast(prox === null ? "Salvo. Todos os textos estão categorizados! 🎉 Exporte o CSV." : "Salvo.");
   if (prox !== null) S.atual = prox;
   render();
 }
 
-function irPara(i) { const n = S.linhas.length; S.atual = ((i % n) + n) % n; salvar(); render(); }
+// As respostas no formulário são exatamente as da IA (pedidas agora ou já salvas pela IA)?
+function respostasDaIA(l) {
+  const ref = sugestaoIA && sugestaoIA.i === l._i ? sugestaoIA.respostas
+    : l[COL_IA] === SIM && validado(l) ? atores().map(a => ({ presente: l[colP(a)], valencia: l[colV(a)] || "" })) : null;
+  if (!ref) return false;
+  return atores().every((a, k) => estado[k].presente === ref[k].presente && (estado[k].presente !== SIM || estado[k].valencia === ref[k].valencia));
+}
+
+function irPara(i) { const n = S.linhas.length; S.atual = ((i % n) + n) % n; sugestaoIA = null; salvar(); render(); }
 
 
 /* =========================================================
@@ -536,30 +571,30 @@ function telaLista() {
   const f = filtroLista, b = f.busca.toLowerCase();
   const [principal] = C().colunasConteudo;
   const passa = l => {
-    if (f.status === "duvida" ? !l.duvida : f.status === "diverge" ? !diverge(l) : f.status !== "todos" && status(l) !== f.status) return false;
+    if (f.status === "duvida" ? !l.duvida : f.status !== "todos" && status(l) !== f.status) return false;
     return !b || [...C().colunasConteudo, ...C().colunasInfo, "observacoes"].map(c => l[c]).join(" ").toLowerCase().includes(b);
   };
   const lista = S.linhas.filter(passa), c = contagem();
-  const opc = [["todos", `Todos (${c.total})`], ["pendente", `Pendentes (${c.pendente})`], ["ia", `Sugeridos pela IA (${c.ia})`],
-    ["validado", `Validados (${c.validado})`], ["duvida", `Com dúvida (${c.duvida})`], ["diverge", `Humano ≠ IA (${S.linhas.filter(diverge).length})`]];
+  const opc = [["todos", `Todos (${c.total})`], ["pendente", `Pendentes (${c.pendente})`], ["ia", `Categorizados pela IA (${c.ia})`],
+    ["validado", `Categorizados por pessoa (${c.validado})`], ["duvida", `Com dúvida (${c.duvida})`]];
   moldura(`<div class="card">
     <div class="filtro">
       <select id="fStatus">${opc.map(([v, t]) => `<option value="${v}" ${f.status === v ? "selected" : ""}>${t}</option>`).join("")}</select>
       <input type="text" id="fBusca" placeholder="Buscar…" value="${esc(f.busca)}">
       <span class="status">${lista.length} texto${lista.length === 1 ? "" : "s"}</span>
     </div>
-    <div class="tabela-wrap">${lista.length ? `<table class="lista"><thead><tr><th>#</th><th>Texto</th><th>Situação</th><th>Humano</th><th>IA</th></tr></thead><tbody>
+    <div class="tabela-wrap">${lista.length ? `<table class="lista"><thead><tr><th>#</th><th>Texto</th><th>Situação</th><th>Categorização</th><th>IA</th></tr></thead><tbody>
       ${lista.map(l => `<tr data-i="${l._i}">
         <td>${l._i + 1}</td>
         <td><b>${destacar(l[principal])}</b><div class="status">${C().colunasInfo.filter(x => l[x] && !/^https?:/i.test(l[x])).map(x => esc(l[x])).join(" · ")}</div></td>
-        <td><span class="chip st-${status(l)}">${NOME_STATUS[status(l)]}</span>${l.duvida ? ' <span class="chip st-duvida">dúvida</span>' : ""}${diverge(l) ? '<div class="diverge">humano ≠ IA</div>' : ""}</td>
-        <td>${validado(l) ? atores().map(a => tagCategoria(a, categoria(l, "", a))).join("") + (l.avaliador ? `<div class="status">${esc(l.avaliador)}</div>` : "") : ""}</td>
-        <td>${temIA(l) ? atores().map(a => tagCategoria(a, categoria(l, "ia_", a))).join("") : ""}</td>
+        <td><span class="chip st-${status(l)}">${NOME_STATUS[status(l)]}</span>${l.duvida ? ' <span class="chip st-duvida">dúvida</span>' : ""}</td>
+        <td>${validado(l) ? atores().map(a => tagCategoria(a, categoria(l, a))).join("") + (l.avaliador ? `<div class="status">${esc(l.avaliador)}</div>` : "") : ""}</td>
+        <td>${esc(l[COL_IA] || "")}</td>
       </tr>`).join("")}</tbody></table>` : '<div class="empty">Nada encontrado.</div>'}</div>
   </div>`);
   $("fStatus").onchange = e => { f.status = e.target.value; telaLista(); };
   $("fBusca").oninput = e => { f.busca = e.target.value; const p = e.target.selectionStart; telaLista(); const nb = $("fBusca"); nb.focus(); nb.setSelectionRange(p, p); };
-  document.querySelectorAll("tr[data-i]").forEach(tr => tr.onclick = () => { S.atual = Number(tr.dataset.i); aba = "categorizar"; salvar(); render(); });
+  document.querySelectorAll("tr[data-i]").forEach(tr => tr.onclick = () => { S.atual = Number(tr.dataset.i); sugestaoIA = null; aba = "categorizar"; salvar(); render(); });
 }
 
 
@@ -619,16 +654,21 @@ async function sugerirLinha(l) {
   try { j = JSON.parse(r.texto); } catch { return { erro: "a resposta da IA não veio no formato esperado (JSON)." }; }
   // Outros modelos às vezes escrevem "nao", "SIM", "contraria": compara sem acento nem maiúsculas
   const igual = (x, y) => normalizar(x) === normalizar(y);
-  const respostas = {};
+  const respostas = [];
   for (const a of atores()) {
     const p = [SIM, NAO].find(x => igual(x, j[colP(a)]));
     if (!p) return { erro: "a resposta da IA não trouxe a presença de " + a.nome + "." };
     const v = valencias().find(x => igual(x.valor, j[colV(a)]));
-    respostas["ia_" + colP(a)] = p;
-    respostas["ia_" + colV(a)] = p === SIM && v ? v.valor : "";
+    if (p === SIM && !v) return { erro: "a resposta da IA não trouxe uma valência válida para " + a.nome + "." };
+    respostas.push({ presente: p, valencia: p === SIM ? v.valor : "" });
   }
-  Object.assign(l, respostas, { ia_confianca: String(j.confianca || ""), ia_justificativa: String(j.justificativa || "").trim(),
-    ia_modelo: r.modelo || modelo, ia_em: agora() });
+  return { respostas, confianca: String(j.confianca || ""), justificativa: String(j.justificativa || "").trim(), modelo: r.modelo || modelo };
+}
+
+// Grava as respostas da IA nas colunas de categorização e marca a coluna IA
+function gravarIA(l, r) {
+  atores().forEach((a, k) => { l[colP(a)] = r.respostas[k].presente; l[colV(a)] = r.respostas[k].valencia; });
+  l.avaliador = S.avaliador; l.categorizado_em = agora(); l[COL_IA] = SIM;
   return {};
 }
 
@@ -676,10 +716,11 @@ function telaAPI() {
       <h3>Categorizar a base com IA</h3>
       <div class="campo">Quais textos
         <select id="escopo">
-          <option value="novos" ${pref.escopo !== "todos" ? "selected" : ""}>Ainda sem sugestão e não validados</option>
-          <option value="todos" ${pref.escopo === "todos" ? "selected" : ""}>Todos (refaz as sugestões, inclusive dos validados)</option>
+          <option value="novos" ${pref.escopo !== "todos" ? "selected" : ""}>Só os ainda não categorizados</option>
+          <option value="todos" ${pref.escopo === "todos" ? "selected" : ""}>Os não categorizados e os já categorizados pela IA (refaz)</option>
         </select></div>
-      <p><b>${alvo.length}</b> texto${alvo.length === 1 ? "" : "s"} ser${alvo.length === 1 ? "á enviado" : "ão enviados"} à IA. As sugestões ficam nas colunas <code>ia_…</code> e não alteram a categorização humana.</p>
+      <p><b>${alvo.length}</b> texto${alvo.length === 1 ? "" : "s"} ser${alvo.length === 1 ? "á enviado" : "ão enviados"} à IA. As respostas vão direto para as colunas de categorização, com <code>${COL_IA}</code> = “${SIM}”.
+        Textos categorizados por uma pessoa nunca são alterados.</p>
       <div class="linha">
         <button class="roxo" id="rodar" ${rodando || !alvo.length ? "disabled" : ""}>✦ Categorizar com IA</button>
         <button class="ghost" id="parar" ${rodando ? "" : "disabled"}>Parar</button>
@@ -688,13 +729,6 @@ function telaAPI() {
         <div class="bar"><div style="width:${loteIA.total ? Math.round(100 * loteIA.feitos / loteIA.total) : 0}%;background:var(--ia)"></div></div></div>
         ${loteIA.log.length ? `<div class="log">${esc(loteIA.log.slice(-60).join("\n"))}</div>` : ""}` : ""}
     </div>
-    <div class="secao">
-      <h3>Aceitar sugestões</h3>
-      <p class="status">Copia a sugestão da IA para a categorização final dos <b>${c.ia}</b> textos que têm sugestão e ainda não foram validados.
-        O avaliador fica registrado como “${esc(S.avaliador)} (aceitou IA)”.</p>
-      <button class="ghost" id="aceitar" ${c.ia && !rodando ? "" : "disabled"}>Aceitar ${c.ia} sugest${c.ia === 1 ? "ão" : "ões"} da IA</button>
-    </div>
-    <div class="secao">${concordanciaHTML()}</div>
   </div>`);
 
   document.querySelectorAll("input[name=provedor]").forEach(r => r.onchange = () => { pref.provedor = r.value; testeChave = null; salvarPref(); telaAPI(); });
@@ -713,15 +747,6 @@ function telaAPI() {
   $("escopo").onchange = e => { pref.escopo = e.target.value; salvarPref(); telaAPI(); };
   $("rodar").onclick = () => { chaves[pref.provedor] = $("chave").value.trim(); guardarChave(); rodarLote(); };
   $("parar").onclick = () => { if (loteIA) { loteIA.parar = true; loteIA.log.push("Parando depois dos textos em andamento…"); telaAPI(); } };
-  $("aceitar").onclick = () => {
-    const alvoA = S.linhas.filter(l => status(l) === "ia");
-    if (!confirm(`Aceitar a sugestão da IA em ${alvoA.length} textos? Eles passam a contar como validados.`)) return;
-    alvoA.forEach(l => {
-      atores().forEach(a => { l[colP(a)] = l["ia_" + colP(a)]; l[colV(a)] = l["ia_" + colV(a)]; });
-      l.avaliador = `${S.avaliador} (aceitou IA)`; l.categorizado_em = agora();
-    });
-    salvar(true); render(); toast(`${alvoA.length} sugestões aceitas.`);
-  };
 }
 
 function guardarChave(provedor = pref.provedor) {
@@ -756,7 +781,7 @@ function infoModeloOR() {
   return partes.join(" · ");
 }
 
-function alvoLote() { return pref.escopo === "todos" ? S.linhas.slice() : S.linhas.filter(l => status(l) === "pendente"); }
+function alvoLote() { return S.linhas.filter(l => status(l) === "pendente" || (pref.escopo === "todos" && status(l) === "ia")); }
 
 async function rodarLote() {
   if (!chaveApi()) { alert("Informe a chave da API."); $("chave").focus(); return; }
@@ -772,7 +797,7 @@ async function rodarLote() {
       const l = fila.shift();
       const r = await sugerirLinha(l);
       if (r.erro) { loteIA.erros++; loteIA.log.push(`texto ${l._i + 1} — ${r.erro}`); if (r.parar) loteIA.parar = true; }
-      else salvar();
+      else if (status(l) !== "validado") { gravarIA(l, r); salvar(); }   // se uma pessoa salvou enquanto isso, vale a dela
       loteIA.feitos++; atualizar();
     }
   };
@@ -781,35 +806,6 @@ async function rodarLote() {
   loteIA.log.push(loteIA.parar && fila.length ? `Parado. ${fila.length} textos ficaram de fora.` : "Concluído.");
   atualizar(); toast("Categorização por IA terminada.");
 }
-
-function concordanciaHTML() {
-  const ambos = S.linhas.filter(l => validado(l) && temIA(l) && !String(l.avaliador).includes("(aceitou IA)"));
-  if (!ambos.length) return `<h3>Concordância entre humano e IA</h3><p class="status">Aparece quando houver textos validados por uma pessoa que também tenham sugestão da IA.</p>`;
-  const kappa = pares => {
-    const n = pares.length, cats = [...new Set(pares.flat())];
-    const po = pares.filter(([a, b]) => a === b).length / n;
-    const pe = cats.reduce((s, c) => s + (pares.filter(p => p[0] === c).length / n) * (pares.filter(p => p[1] === c).length / n), 0);
-    return { po, k: pe === 1 ? 1 : (po - pe) / (1 - pe) };
-  };
-  const pct = x => (100 * x).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
-  const num = x => x.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
-  const linhas = atores().map(a => {
-    const pres = kappa(ambos.map(l => [l[colP(a)], l["ia_" + colP(a)]]));
-    const cat = kappa(ambos.map(l => [categoria(l, "", a), categoria(l, "ia_", a)]));
-    const ambosSim = ambos.filter(l => l[colP(a)] === SIM && l["ia_" + colP(a)] === SIM);
-    const val = ambosSim.length ? ambosSim.filter(l => l[colV(a)] === l["ia_" + colV(a)]).length / ambosSim.length : null;
-    return `<tr><td><b>${esc(a.nome)}</b></td><td>${pct(pres.po)} <span class="status">(κ ${num(pres.k)})</span></td>
-      <td>${val === null ? "—" : pct(val) + ` <span class="status">(${ambosSim.length} textos)</span>`}</td>
-      <td>${pct(cat.po)} <span class="status">(κ ${num(cat.k)})</span></td></tr>`;
-  }).join("");
-  const exatos = ambos.filter(l => atores().every(a => categoria(l, "", a) === categoria(l, "ia_", a))).length;
-  return `<h3>Concordância entre humano e IA</h3>
-    <p class="status">Sobre ${ambos.length} texto${ambos.length === 1 ? "" : "s"} validado${ambos.length === 1 ? "" : "s"} por uma pessoa e com sugestão da IA
-      (os aceitos em bloco ficam de fora). κ = kappa de Cohen. Categorização idêntica em ${pct(exatos / ambos.length)} dos textos.</p>
-    <table class="metricas"><tr><th>Ator</th><th>Presença</th><th>Valência (ambos presente)</th><th>Categoria final</th></tr>${linhas}</table>
-    <p class="status">Para revisar as divergências, use o filtro “Humano ≠ IA” na aba Lista.</p>`;
-}
-
 
 /* =========================================================
    Aba Configuração
@@ -914,10 +910,10 @@ function telaConfiguracao() {
   document.querySelectorAll("[data-ator-prefixo]").forEach(i => i.onchange = () => {
     const k = Number(i.dataset.atorPrefixo), novo = slug(i.value), velho = cfg.atores[k].prefixo;
     if (cfg.atores.some((a, j) => j !== k && a.prefixo === novo)) { alert("Já existe um ator com esse prefixo."); telaConfiguracao(); return; }
-    if (novo !== velho && S.linhas.some(l => l[velho + "_presente"] || l["ia_" + velho + "_presente"])) {
+    if (novo !== velho && S.linhas.some(l => l[velho + "_presente"])) {
       if (!confirm(`Renomear as colunas ${velho}_… para ${novo}_…? As respostas já dadas vão junto.`)) { telaConfiguracao(); return; }
-      S.linhas.forEach(l => ["_presente", "_valencia"].forEach(suf => ["", "ia_"].forEach(p => { l[p + novo + suf] = l[p + velho + suf] || ""; delete l[p + velho + suf]; })));
-      S.colunas = S.colunas.filter(c => !new RegExp(`^(ia_)?${velho}_(presente|valencia)$`).test(c));
+      S.linhas.forEach(l => ["_presente", "_valencia"].forEach(suf => { l[novo + suf] = l[velho + suf] || ""; delete l[velho + suf]; }));
+      S.colunas = S.colunas.filter(c => !new RegExp(`^${velho}_(presente|valencia)$`).test(c));
     }
     cfg.atores[k].prefixo = novo; aplicar();
   });
@@ -936,7 +932,7 @@ function telaConfiguracao() {
     const k = Number(i.dataset.valValor), velho = cfg.valencias[k].valor, novo = i.value.trim();
     if (!novo || cfg.valencias.some((v, j) => j !== k && v.valor === novo)) { alert("Nome de valência vazio ou repetido."); telaConfiguracao(); return; }
     // Atualiza as respostas já dadas com o nome antigo
-    S.linhas.forEach(l => atores().forEach(a => ["", "ia_"].forEach(p => { if (l[p + colV(a)] === velho) l[p + colV(a)] = novo; })));
+    S.linhas.forEach(l => atores().forEach(a => { if (l[colV(a)] === velho) l[colV(a)] = novo; }));
     cfg.valencias[k].valor = novo; aplicar();
   });
   document.querySelectorAll("[data-val-cor]").forEach(i => i.onchange = () => { cfg.valencias[i.dataset.valCor].cor = i.value; aplicar(false); });
@@ -992,17 +988,16 @@ function telaConfiguracao() {
 
 function abrirExportar() {
   const sem = new Set(C().exportarSem || []);
-  const cat = new Set([...colunasCategorizacao()]), ctrl = new Set(["avaliador", "categorizado_em"]);
+  const cat = new Set([...colunasCategorizacao()]), ctrl = new Set(COLUNAS_CONTROLE);
   const grupos = [
-    ["Colunas da base", S.colunas.filter(c => !cat.has(c) && !ctrl.has(c) && !/^ia_/.test(c))],
+    ["Colunas da base", S.colunas.filter(c => !cat.has(c) && !ctrl.has(c))],
     ["Categorização", S.colunas.filter(c => cat.has(c))],
-    ["Quem e quando", S.colunas.filter(c => ctrl.has(c))],
-    ["Sugestões da IA", S.colunas.filter(c => /^ia_/.test(c))],
+    ["Quem, quando e se foi a IA", S.colunas.filter(c => ctrl.has(c))],
   ].filter(([, cols]) => cols.length);
   const c = contagem();
   $("modal").innerHTML = `<div class="fundo-modal"><div class="modal">
     <div class="cab"><h2>Exportar CSV</h2>
-      <div class="status">${c.validado} de ${c.total} textos validados${c.pendente + c.ia ? ` · <b>${c.pendente + c.ia} ainda não validados</b>` : ""}. Marque as colunas que devem ficar no arquivo.</div></div>
+      <div class="status">${c.validado + c.ia} de ${c.total} textos categorizados (${c.ia} pela IA)${c.pendente ? ` · <b>${c.pendente} ainda não categorizados</b>` : ""}. Marque as colunas que devem ficar no arquivo.</div></div>
     <div class="corpo-modal">
       ${grupos.map(([nome, cols], g) => `<div class="grupo-col">
         <div class="titulo-grupo">${nome}<span><a href="#" data-todas="${g}">todas</a> · <a href="#" data-nenhuma="${g}">nenhuma</a></span></div>
