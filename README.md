@@ -1,8 +1,8 @@
 <p align="center"><img src="app/logo.png" width="96" alt=""></p>
 
-# Sorter
+# Sort
 
-Aplicativo de computador para **categorizar textos**: cada validador instala o Sorter, carrega a base em CSV, categoriza um texto
+Aplicativo de computador para **categorizar textos**: cada validador instala o Sort, carrega a base em CSV, categoriza um texto
 por vez com as orientações da pesquisa sempre à direita, pode pedir a uma **IA** (com a própria chave de API) que categorize e, no fim,
 escolhe as colunas e exporta o CSV.
 
@@ -15,18 +15,21 @@ Baixe o instalador do seu sistema na página **[Releases](https://github.com/vit
 
 | Sistema | Arquivo | Como instalar |
 |---|---|---|
-| **Windows** | `Sorter-…-win-x64.exe` | Abra o arquivo. Se aparecer "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**. |
-| **Mac com chip Apple** (M1, M2, M3…) | `Sorter-…-mac-arm64.dmg` | Abra o `.dmg` e arraste o Sorter para **Aplicativos**. Na primeira vez, clique no Sorter com o botão direito → **Abrir** → **Abrir**. |
-| **Mac com Intel** | `Sorter-…-mac-x64.dmg` | Igual ao anterior. |
-| **Linux** | `.AppImage` ou `.deb` | `.AppImage`: dê permissão de execução e abra. `.deb` (Ubuntu/Debian): `sudo apt install ./Sorter-…-linux-amd64.deb`. |
+| **Windows** | `Sort-…-win-x64.exe` | Abra o arquivo. Se aparecer "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**. |
+| **Mac com chip Apple** (M1, M2, M3…) | `Sort-…-mac-arm64.dmg` | Abra o `.dmg` e arraste o Sort para **Aplicativos**. Na primeira vez, clique no Sort com o botão direito → **Abrir** → **Abrir**. |
+| **Mac com Intel** | `Sort-…-mac-x64.dmg` | Igual ao anterior. |
+| **Linux** | `.AppImage` ou `.deb` | `.AppImage`: dê permissão de execução e abra. `.deb` (Ubuntu/Debian): `sudo apt install ./Sort-…-linux-amd64.deb`. |
 
 Os avisos aparecem porque o programa não tem certificado pago da Microsoft ou da Apple. O conteúdo é este repositório.
 
+O aplicativo se chamava **Sorter** até a versão 1.0.6. O Sort usa os mesmos dados (trabalho salvo e chaves): no Windows e no Linux
+o instalador novo substitui o antigo; no Mac, depois de instalar o Sort, apague o "Sorter" de **Aplicativos**.
+
 ## Usar
 
-1. **Abra o Sorter**, digite seu nome e escolha o arquivo `.csv` (ou arraste-o para a janela).
+1. **Abra o Sort**, digite seu nome e escolha o arquivo `.csv` (ou arraste-o para a janela).
    Para experimentar, use o menu **Arquivo › Abrir base de exemplo**.
-   Um CSV exportado antes pelo Sorter também serve, para continuar de onde parou.
+   Um CSV exportado antes pelo Sort também serve, para continuar de onde parou.
    Se houver um trabalho salvo, a tela inicial oferece **Continuar** ou **Excluir** (exporte o CSV antes de excluir).
 2. A base abre direto na aba **Categorizar**. Para ajustar o projeto, clique na **engrenagem ⚙** no topo (Configuração):
    - **Projeto:** nome. **Salvar configuração (.json)** gera um arquivo para enviar aos outros validadores, que o carregam em **Abrir configuração (.json)**. Assim todos usam os mesmos atores, valências e orientações.
@@ -37,7 +40,7 @@ Os avisos aparecem porque o programa não tem certificado pago da Microsoft ou d
    - **Termos em destaque:** palavras marcadas em amarelo no título e no texto durante a classificação. O padrão do Manchetômetro é Bolsonaro, Jair, presidente, Governo Federal e governo. Maiúsculas e minúsculas tanto faz, e vale a palavra inteira (para "presidentes", inclua o plural). Inclua vários de uma vez, separados por vírgula.
    - **Orientações da pesquisa:** aparecem à direita em todas as telas e são as instruções da IA. Use `# Título`, `- item` e `**negrito**`, ou importe um `.txt`.
 3. **Categorizar:** presença e valência de cada ator, além de dúvida e observações.
-   - O botão só salva quando tudo está respondido. Ao salvar, o Sorter já abre o próximo texto a analisar
+   - O botão só salva quando tudo está respondido. Ao salvar, o Sort já abre o próximo texto a analisar
      (o próximo pendente ou categorizado pela IA, na ordem da base).
    - **← / →** navegam entre os textos e **Ctrl + Enter** salva.
    - **✦ Categorizar com IA** preenche o formulário com as respostas da IA (sublinhado roxo) e mostra a justificativa dela.
@@ -45,7 +48,7 @@ Os avisos aparecem porque o programa não tem certificado pago da Microsoft ou d
 4. **Lista:** todos os textos, com filtros (pendentes, categorizados pela IA, categorizados por pessoa, com dúvida) e busca.
 5. **API:** a chave da sua IA, o modelo, e a categorização da base inteira (veja abaixo).
 6. **Exportar CSV:** abre a lista de colunas, agrupadas em base, categorização e controle (avaliador, data e `IA`). Desmarque as que não devem ficar no arquivo e salve.
-   O Sorter lembra a escolha da próxima vez.
+   O Sort lembra a escolha da próxima vez.
 
 O progresso fica salvo no computador automaticamente. Mesmo assim, exporte o CSV ao terminar cada sessão.
 
@@ -73,21 +76,39 @@ e cada uma só é enviada ao seu provedor.
   `IA` = Sim; mudar alguma resposta passa para Não.
 - Trabalhos salvos nas versões anteriores (com colunas `ia_…`) são convertidos automaticamente ao abrir.
 
-> A base do Manchetômetro tem só o **título** dos editoriais. Com pouco conteúdo, a IA acerta menos (o Sorter avisa).
+> A base do Manchetômetro tem só o **título** dos editoriais. Com pouco conteúdo, a IA acerta menos (o Sort avisa).
 > Inclua o texto completo numa coluna do CSV ou cole-o na tela de categorização.
 
 Detalhes técnicos:
 - A chamada à API é feita pelo programa (não pela janela).
 - A resposta é um JSON montado a partir dos atores e valências configurados. As orientações vão no prompt de sistema.
-- **OpenRouter:** o Sorter pede saída estruturada (`response_format` com JSON Schema). Se o modelo não aceitar, repete o pedido
+- **OpenRouter:** o Sort pede saída estruturada (`response_format` com JSON Schema). Se o modelo não aceitar, repete o pedido
   só com a instrução de responder em JSON e lê a resposta com tolerância (ignora blocos de código, maiúsculas e acentos).
   Modelos pequenos podem errar o formato: nesse caso o texto fica sem categorização e o erro aparece na tela.
 - **Anthropic:** SDK oficial, saída estruturada com esforço `medium` e prompt de sistema em cache. No Opus e no Sonnet, o
   fallback do lado do servidor (`fallbacks: "default"`) passa o texto a outro modelo se o escolhido se recusar a categorizá-lo.
 
+## Google Drive: classificar direto na nuvem
+
+Na tela inicial, em **☁ Ou classifique direto no Google Drive**, cole o link e clique em **Abrir**. Para ligar uma planilha (uma vez por planilha):
+
+1. Abra a base no Google Drive como **Planilha Google** (se for .csv ou .xlsx: Arquivo › Salvar como Planilhas Google).
+2. Na planilha: **Extensões › Apps Script**. Apague o que houver, cole o código do Sort (botão **Copiar código** no app,
+   ou o arquivo [`app/nuvem.gs`](app/nuvem.gs)) e salve.
+3. **Implantar › Nova implantação** › tipo **App da Web**. Em "Quem pode acessar", escolha **Qualquer pessoa**. Implante e autorize.
+4. Copie o **URL do App da Web** (termina em `/exec`) e cole no Sort.
+
+- Cada categorização é gravada na hora na planilha (aba `base` ou, se não houver, a aba com mais linhas). As colunas que faltam
+  (`…_presente`, `…_valencia`, `avaliador`, `categorizado_em`, `IA`…) são criadas no fim da planilha.
+- O topo mostra **☁ salvo na planilha**. Clique nele para trazer o que outros validadores gravaram (o Sort também faz isso a cada 2 minutos).
+  Sem internet, o Sort guarda as alterações e envia quando a conexão voltar ou na próxima vez que você clicar em **Continuar**.
+- Vários validadores podem usar o mesmo link ao mesmo tempo. Quem tem o link pode ler e alterar a planilha: não o divulgue fora da equipe.
+- Com o link comum de uma planilha ou arquivo compartilhado ("qualquer pessoa com o link"), o Sort só lê a base:
+  o trabalho fica no computador e você exporta o CSV no fim.
+
 ## Vários validadores
 
-Cada pessoa trabalha no próprio computador. Um caminho simples:
+Com a planilha no Google Drive (acima), todos trabalham na mesma base. Sem ela, cada pessoa trabalha no próprio computador:
 
 1. O coordenador ajusta a configuração e a salva em `.json`.
 2. Envia a base (ou uma parte dela) e o `.json` a cada validador.
@@ -107,7 +128,7 @@ npm start
 | Arquivo | O que é |
 |---|---|
 | `main.js`, `preload.js` | Programa (Electron): janela, arquivos, chaves de API e chamadas à IA (OpenRouter e Anthropic) |
-| `app/` | Interface: `index.html`, `estilo.css`, `app.js` (configuração padrão no topo), `logo.png` |
+| `app/` | Interface: `index.html`, `estilo.css`, `app.js` (configuração padrão no topo), `logo.png`; `nuvem.gs` é o código que vai na planilha do Google |
 | `build/icon.png` | Ícone do aplicativo |
 | `build/testar.js` | Teste do programa montado (usado no GitHub Actions) |
 | `dados/base.csv` | Base de exemplo (120 editoriais), incluída no instalador |

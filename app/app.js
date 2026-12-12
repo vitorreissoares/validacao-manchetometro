@@ -1,5 +1,5 @@
 /**
- * Sorter — janela do aplicativo.
+ * Sort — janela do aplicativo.
  *
  * A base CSV é lida aqui e o progresso fica salvo neste computador. O que a janela
  * não faz sozinha (abrir e salvar arquivos, guardar a chave da API, chamar a IA)
@@ -150,6 +150,7 @@ function salvar(imediato) {
     catch (e) { alert("Não foi possível salvar o progresso (" + e.message + "). Exporte o CSV para não perder o trabalho."); }
   };
   imediato ? f() : (salvarTimer = setTimeout(f, 400));
+  if (S?.nuvem) agendarNuvem();
 }
 function salvarPref() { localStorage.setItem(CHAVE_PREF, JSON.stringify(pref)); }
 
@@ -237,8 +238,9 @@ async function salvarArquivo(nome, conteudo, filtros) {
   return nome;
 }
 
-function carregarBase(texto, arquivo, avaliador) {
-  const b = lerCSV(texto);
+function carregarBase(texto, arquivo, avaliador) { carregarDados(lerCSV(texto), arquivo, avaliador); }
+
+function carregarDados(b, arquivo, avaliador, nuvem = null) {
   const config = completarConfig(clonar(S?.config || lerJSON(CHAVE_CONFIG) || CONFIG_PADRAO));
   // Colunas geradas por uma configuração anterior não contam como colunas originais da base
   S = { arquivo, separador: b.separador, colunas: b.colunas.slice(), colunasBase: b.colunas.slice(),
@@ -253,10 +255,101 @@ function carregarBase(texto, arquivo, avaliador) {
   }
   config.colunasInfo = config.colunasInfo.filter(existentes);
   b.linhas.forEach((l, i) => { l._i = i; });
+  if (nuvem) { S.nuvem = nuvem; S.linhas.forEach(marcarEnviado); }   // o que veio da planilha já está lá
   garantirColunas();
   S.atual = proximoPendente(-1) ?? 0;
   salvar(true);
 }
+
+
+/* =========================================================
+   Nuvem: planilha do Google ligada pelo Apps Script (app/nuvem.gs)
+   Cada linha guarda em _enviado os valores que a planilha já tem; só as diferenças são gravadas.
+   ========================================================= */
+
+const nuvem = { estado: "ok", timer: null, rodando: false, denovo: false, erro: "" };
+
+// Linhas da planilha -> base no formato do Sort (_linha = posição na planilha, para gravar no lugar certo)
+function baseDaNuvem(r) {
+  const colunas = r.colunas.map((c, i) => c || `coluna_${i + 1}`);
+  const linhas = r.linhas.map((v, k) => ({ ...Object.fromEntries(colunas.map((c, j) => [c, String(v[j] ?? "").trim()])), _linha: k }))
+    .filter(l => colunas.some(c => l[c] !== ""));
+  if (!linhas.length) throw new Error("a planilha não tem linhas de dados.");
+  return { separador: ",", colunas, linhas };
+}
+
+function marcarEnviado(l) { l._enviado = Object.fromEntries(S.colunas.filter(c => l[c] !== undefined && l[c] !== "").map(c => [c, l[c]])); }
+
+function alteracoesNuvem() {
+  const alt = [];
+  S.linhas.forEach(l => {
+    const env = l._enviado || {}, valores = {};
+    S.colunas.forEach(c => { const v = String(l[c] ?? ""); if (v !== String(env[c] ?? "")) valores[c] = v; });
+    if (Object.keys(valores).length) alt.push({ l, item: { linha: l._linha ?? l._i, valores } });
+  });
+  return alt;
+}
+
+function agendarNuvem(espera = 1200) {
+  clearTimeout(nuvem.timer);
+  nuvem.timer = setTimeout(sincronizarNuvem, espera);
+}
+
+async function sincronizarNuvem() {
+  if (!S?.nuvem || !temPrograma) return;
+  if (nuvem.rodando) { nuvem.denovo = true; return; }
+  const alt = alteracoesNuvem();
+  if (!alt.length) { if (nuvem.estado !== "erro") { nuvem.estado = "ok"; mostrarNuvem(); } return; }
+  nuvem.rodando = true; nuvem.estado = "enviando"; mostrarNuvem();
+  const url = S.nuvem.url;
+  for (let k = 0; k < alt.length; k += 150) {
+    const parte = alt.slice(k, k + 150);
+    const r = await window.sorter.nuvemGravar({ url, aba: S.nuvem.aba, alteracoes: parte.map(x => x.item) });
+    if (!S?.nuvem || S.nuvem.url !== url) { nuvem.rodando = false; return; }   // trocou de base no meio
+    if (r.erro) { nuvem.estado = "erro"; nuvem.erro = r.erro; nuvem.rodando = false; mostrarNuvem(); agendarNuvem(15000); return; }
+    parte.forEach(({ l, item }) => { l._enviado = { ...(l._enviado || {}), ...item.valores }; });
+  }
+  salvar(true);
+  nuvem.rodando = false; nuvem.estado = "ok"; nuvem.erro = "";
+  if (nuvem.denovo) { nuvem.denovo = false; return sincronizarNuvem(); }
+  mostrarNuvem();
+}
+
+// Traz da planilha o que outros validadores gravaram (sem apagar o que ainda não foi enviado daqui)
+async function atualizarDaNuvem(silencioso) {
+  if (!S?.nuvem || !temPrograma || nuvem.rodando) return;
+  await sincronizarNuvem();
+  const r = await window.sorter.nuvemLer(S.nuvem.url);
+  if (r.erro || r.tipo !== "script") { if (!silencioso) alert("Não foi possível ler a planilha: " + (r.erro || "link inválido")); return; }
+  let b; try { b = baseDaNuvem(r); } catch (e) { if (!silencioso) alert(e.message); return; }
+  const porLinha = new Map(S.linhas.map(l => [l._linha, l]));
+  let mudou = 0;
+  b.colunas.forEach(c => { if (!S.colunas.includes(c)) S.colunas.push(c); });
+  b.linhas.forEach(nova => {
+    const l = porLinha.get(nova._linha);
+    if (!l) { nova._i = S.linhas.length; S.linhas.push(nova); S.colunas.forEach(c => { if (nova[c] === undefined) nova[c] = ""; }); marcarEnviado(nova); mudou++; return; }
+    const env = l._enviado || {};
+    b.colunas.forEach(c => {
+      const local = String(l[c] ?? ""), antes = String(env[c] ?? ""), la = nova[c] ?? "";
+      if (local === antes && la !== local) { l[c] = la; mudou++; }   // sem alteração local pendente: vale a planilha
+      env[c] = la;
+    });
+    l._enviado = env;
+  });
+  salvar(true);
+  if (mudou) { render(); if (!silencioso) toast("Planilha atualizada."); }
+  else if (!silencioso) toast("Nada novo na planilha.");
+}
+
+function mostrarNuvem() {
+  const el = $("nuvemStatus");
+  if (!el) return;
+  if (!S?.nuvem) { el.innerHTML = ""; return; }
+  const txt = { ok: "☁ salvo na planilha", enviando: "☁ salvando…", erro: "☁ não salvou — tentando de novo" }[nuvem.estado];
+  el.innerHTML = `<a href="#" id="nuvemAtualizar" class="nuvem-${nuvem.estado}" title="${esc(nuvem.erro || "Clique para trazer da planilha o que outros validadores gravaram")}">${txt}</a>`;
+  $("nuvemAtualizar").onclick = e => { e.preventDefault(); atualizarDaNuvem(false); };
+}
+setInterval(() => { if (S?.nuvem && document.visibilityState === "visible") atualizarDaNuvem(true); }, 120000);
 
 
 /* =========================================================
@@ -300,7 +393,8 @@ function atualizarTopo() {
   const c = contagem();
   $("stats").textContent = `${c.validado + c.ia} de ${c.total} categorizados` + (c.ia ? ` · ${c.ia} pela IA` : "") + (c.duvida ? ` · ${c.duvida} com dúvida` : "");
   $("barFill").style.width = (c.total ? Math.round(100 * (c.validado + c.ia) / c.total) : 0) + "%";
-  $("quem").innerHTML = `${esc(C().projeto || S.arquivo)} · <a href="#" id="trocarNome" title="Trocar o nome">${esc(S.avaliador || "sem nome")}</a>`;
+  $("quem").innerHTML = `${esc(C().projeto || S.arquivo)} · <a href="#" id="trocarNome" title="Trocar o nome">${esc(S.avaliador || "sem nome")}</a> <span id="nuvemStatus"></span>`;
+  mostrarNuvem();
   $("trocarNome").onclick = async e => { e.preventDefault(); const n = await pedirTexto("Seu nome", S.avaliador, "Fica registrado em cada categorização."); if (n?.trim()) { S.avaliador = n.trim(); salvar(); atualizarTopo(); } };
   document.querySelectorAll("#abas button").forEach(b => b.classList.toggle("ativo", b.dataset.aba === aba));
 }
@@ -314,10 +408,9 @@ function telaInicio() {
   const salvo = lerJSON(CHAVE_ESTADO);
   main.innerHTML = `<div class="inicio">
     <div class="card pad">
-      <h2>Bem-vindo(a) ao Sorter</h2>
-      <p>Classifique suas unidades de pesquisa de forma prática e com IA, quando quiser!</p>
+      <p style="font-size:17px;margin-top:0">Classifique suas unidades de pesquisa de forma prática e com IA, quando quiser!</p>
       ${salvo?.linhas?.length ? `<div class="info linha" style="justify-content:space-between">
-          <span>Há um trabalho salvo: <b>${esc(salvo.arquivo)}</b> — ${salvo.linhas.filter(l => l.categorizado_em).length} de ${salvo.linhas.length} categorizados.</span>
+          <span>Há um trabalho salvo: <b>${esc(salvo.arquivo)}</b>${salvo.nuvem ? " (☁ Google Drive)" : ""} — ${salvo.linhas.filter(l => l.categorizado_em).length} de ${salvo.linhas.length} categorizados.</span>
           <span class="linha"><button class="perigo small" id="excluirSalvo" title="Apaga o trabalho salvo neste computador">Excluir</button>
           <button class="primary small" id="continuar">Continuar</button></span></div>` : ""}
       <div class="campo" style="margin:14px 0">Seu nome
@@ -326,16 +419,30 @@ function telaInicio() {
       <label class="soltar" id="soltar">
         <input type="file" id="arquivo" accept=".csv,text/csv" hidden>
         <div style="font-size:34px">📄</div>
-        <p style="margin:6px 0"><b>Clique para escolher o arquivo .csv</b> ou arraste-o para cá</p>
-        <div class="status">Também serve um CSV exportado antes pelo Sorter, para continuar de onde parou.</div>
+        <p style="margin:6px 0"><b>Escolha o arquivo</b> ou arraste-o para cá</p>
       </label>
+      <div class="nuvem-bloco">
+        <div class="rotulo">☁ Ou classifique direto no Google Drive</div>
+        <div class="linha"><input type="text" id="linkNuvem" placeholder="Cole aqui o link (App da Web do Apps Script ou planilha compartilhada)" style="flex:1;min-width:260px">
+          <button class="primary" id="abrirNuvem">Abrir</button></div>
+        <details id="passoNuvem"><summary>Como ligar uma planilha do Drive (4 passos, uma vez por planilha)</summary>
+          <ol>
+            <li>Abra a base no Google Drive como <b>Planilha Google</b> (se for .csv ou .xlsx: Arquivo › Salvar como Planilhas Google).</li>
+            <li>Na planilha: <b>Extensões › Apps Script</b>. Apague o que houver, cole o código do Sort <button class="ghost small" id="copiarCodigo">Copiar código</button> e salve.</li>
+            <li><b>Implantar › Nova implantação</b> › tipo <b>App da Web</b>. Em “Quem pode acessar”, escolha <b>Qualquer pessoa</b>. Implante e autorize com sua conta.</li>
+            <li>Copie o <b>URL do App da Web</b> (termina em <code>/exec</code>), cole acima e clique em Abrir.</li>
+          </ol>
+          <p class="status">Cada categorização é gravada na hora na planilha. Envie o mesmo link aos outros validadores para trabalharem juntos; não o divulgue fora da equipe.
+            Com o link comum de uma planilha compartilhada (“qualquer pessoa com o link”), o Sort só lê a base e o trabalho fica no computador.</p>
+        </details>
+      </div>
       <div class="passos">
         <div class="passo"><b>1 · Categorize</b></div>
         <div class="passo"><b>2 · Use a IA (opcional)</b></div>
         <div class="passo"><b>3 · Exporte</b></div>
       </div>
     </div>
-    <p class="status" style="text-align:center">Os dados ficam neste computador. Só o texto enviado à IA sai dele, e só quando você a usa.</p>
+    <p class="status" style="text-align:center">Os dados ficam neste computador (ou na sua planilha, se usar o Google Drive). O texto só vai para a IA quando você a usa.</p>
   </div>`;
 
   const nome = () => $("nome").value.trim();
@@ -367,6 +474,29 @@ function telaInicio() {
       iniciar(texto, "base.csv");
     } catch (err) { alert("Não foi possível abrir a base de exemplo (" + err.message + ")."); }
   };
+  $("copiarCodigo").onclick = async e => {
+    e.preventDefault();
+    const codigo = temPrograma ? await window.sorter.nuvemCodigo() : await (await fetch("nuvem.gs")).text();
+    await navigator.clipboard.writeText(codigo); toast("Código copiado. Cole no Apps Script.");
+  };
+  $("linkNuvem").onkeydown = e => { if (e.key === "Enter") $("abrirNuvem").click(); };
+  $("abrirNuvem").onclick = async () => {
+    const link = $("linkNuvem").value.trim();
+    if (!link) { $("passoNuvem").open = true; $("linkNuvem").focus(); return; }
+    if (!nome()) { alert("Digite seu nome antes de começar."); $("nome").focus(); return; }
+    if (!temPrograma) return alert("O Google Drive só funciona no aplicativo instalado.");
+    const bt = $("abrirNuvem"); bt.disabled = true; bt.textContent = "Abrindo…";
+    const r = await window.sorter.nuvemLer(link);
+    bt.disabled = false; bt.textContent = "Abrir";
+    if (r.erro) return alert("Não foi possível abrir: " + r.erro);
+    if (r.tipo === "leitura") return iniciar(r.texto, "planilha do Google Drive");
+    if (salvo?.linhas?.some(l => l.categorizado_em) && salvo.nuvem?.url !== r.url &&
+        !confirm(`Abrir a planilha substitui o trabalho salvo ("${salvo.arquivo}"). Já exportou o CSV dele? Continuar?`)) return;
+    try {
+      S = null; carregarDados(baseDaNuvem(r), r.planilha || "Planilha do Google", nome(), { url: r.url, aba: r.aba });
+      aba = "categorizar"; render(); toast(`${S.linhas.length} textos da planilha “${r.planilha}”. Cada categorização é gravada lá.`);
+    } catch (e) { S = null; alert("Não foi possível ler a planilha: " + e.message); }
+  };
   if ($("excluirSalvo")) $("excluirSalvo").onclick = () => {
     const feitos = salvo.linhas.filter(l => l.categorizado_em).length;
     if (!confirm(`Excluir o trabalho salvo "${salvo.arquivo}"${feitos ? ` (${feitos} texto${feitos === 1 ? "" : "s"} categorizado${feitos === 1 ? "" : "s"})` : ""}?\n\nIsso não pode ser desfeito. Se ainda não exportou o CSV, cancele e exporte antes.`)) return;
@@ -375,6 +505,7 @@ function telaInicio() {
   if ($("continuar")) $("continuar").onclick = () => {
     if (!nome()) { alert("Digite seu nome antes de começar."); $("nome").focus(); return; }
     S = salvo; completarConfig(S.config); S.avaliador = nome(); garantirColunas(); salvar(); aba = "categorizar"; render();
+    if (S.nuvem) atualizarDaNuvem(true);   // envia o que faltou e traz o que outros gravaram
   };
 }
 
@@ -703,7 +834,7 @@ function telaAPI() {
       </div>
       ${testeChave ? `<div class="${testeChave.ok ? "info" : "aviso"}">${esc(testeChave.ok || testeChave.erro)}</div>` : ""}
       <p class="status">Crie a chave em <a href="${prov.chaves}" target="_blank" rel="noopener">${prov.site}</a>.
-        ${pref.lembrarChave ? "A chave fica guardada neste computador, criptografada pelo sistema." : "A chave é esquecida ao fechar o Sorter."} Ela só é enviada ao ${prov.nome}.</p>
+        ${pref.lembrarChave ? "A chave fica guardada neste computador, criptografada pelo sistema." : "A chave é esquecida ao fechar o Sort."} Ela só é enviada ao ${prov.nome}.</p>
       <div class="linha" style="margin-top:10px;align-items:flex-start">
         ${pref.provedor === "openrouter" ? `
         <div class="campo" style="flex:1;min-width:320px">Modelo
@@ -782,7 +913,7 @@ function infoModeloOR() {
   const partes = [`<b>${esc(m.nome)}</b>`];
   if (m.entrada !== null) partes.push(`US$ ${preco(m.entrada)} (entrada) e ${preco(m.saida)} (saída) por milhão de tokens`);
   if (m.contexto) partes.push(`contexto de ${m.contexto.toLocaleString("pt-BR")} tokens`);
-  if (m.estruturado === false) partes.push("sem saída estruturada: o Sorter pede o JSON por instrução, o que pode falhar mais");
+  if (m.estruturado === false) partes.push("sem saída estruturada: o Sort pede o JSON por instrução, o que pode falhar mais");
   return partes.join(" · ");
 }
 
@@ -967,7 +1098,7 @@ function telaConfiguracao() {
   $("oriArquivo").onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { cfg.orientacoes = r.result; aplicar(); }; r.readAsText(f, "utf-8"); };
   $("cfgSalvar").onclick = async () => {
     const { exportarSem, ...semPreferencias } = cfg;
-    const c = await salvarArquivo(`${slug(cfg.projeto || "projeto")}_configuracao.json`, JSON.stringify(semPreferencias, null, 2), [{ name: "Configuração do Sorter", extensions: ["json"] }]);
+    const c = await salvarArquivo(`${slug(cfg.projeto || "projeto")}_configuracao.json`, JSON.stringify(semPreferencias, null, 2), [{ name: "Configuração do Sort", extensions: ["json"] }]);
     if (c) toast("Configuração salva.");
   };
   $("cfgAbrir").onclick = () => $("cfgArquivo").click();
@@ -1068,7 +1199,5 @@ if (temPrograma && window.sorter.aoAbrirExemplo) window.sorter.aoAbrirExemplo(()
   for (const p of Object.keys(chaves)) {
     chaves[p] = sessionStorage.getItem("sorter:chave:" + p) || (temPrograma ? await window.sorter.lerChave(p) : "") || "";
   }
-  const salvo = lerJSON(CHAVE_ESTADO);
-  if (salvo?.linhas?.length && salvo.avaliador && salvo.config) { S = salvo; completarConfig(S.config); garantirColunas(); }
-  render();
+  render();   // sempre começa pela tela inicial (Continuar / Excluir o trabalho salvo)
 })();

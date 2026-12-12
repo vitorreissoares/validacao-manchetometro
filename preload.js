@@ -1,4 +1,4 @@
-// Ponte entre a janela do Sorter e o programa (arquivos, chave da API e IA)
+// Ponte entre a janela do Sort e o programa (arquivos, chave da API e IA)
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("sorter", {
@@ -11,5 +11,8 @@ contextBridge.exposeInMainWorld("sorter", {
   categorizar: pedido => ipcRenderer.invoke("ia-categorizar", pedido),
   modelosOpenRouter: () => ipcRenderer.invoke("openrouter-modelos"),
   testarChave: pedido => ipcRenderer.invoke("testar-chave", pedido),
+  nuvemCodigo: () => ipcRenderer.invoke("nuvem-codigo"),
+  nuvemLer: link => ipcRenderer.invoke("nuvem-ler", link),
+  nuvemGravar: pedido => ipcRenderer.invoke("nuvem-gravar", pedido),
   aoAbrirExemplo: fn => ipcRenderer.on("abrir-exemplo", () => fn()),
 });

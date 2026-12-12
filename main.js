@@ -1,5 +1,5 @@
 // =========================================================
-// SORTER — programa de computador
+// SORT — programa de computador
 // Abre a janela do aplicativo (pasta app/) e faz, do lado do computador,
 // o que a janela não pode fazer sozinha: abrir e salvar arquivos,
 // guardar a chave da API com segurança e conversar com a API da IA.
@@ -10,7 +10,9 @@ const path = require("path");
 const fs = require("fs");
 const Anthropic = require("@anthropic-ai/sdk");
 
-const NOME = "Sorter";
+const NOME = "Sort";
+// O app se chamava "Sorter": mantém a mesma pasta de dados (trabalho salvo e chaves) depois da troca de nome
+if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", path.join(app.getPath("appData"), "Sorter"));
 let janela = null;
 
 const PROVEDORES = ["openrouter", "anthropic"];
@@ -50,6 +52,72 @@ ipcMain.handle("salvar-arquivo", async (_e, { nome, conteudo, filtros }) => {
 ipcMain.handle("ler-exemplo", () => fs.readFileSync(path.join(pastaExemplo, "base.csv"), "utf8"));
 
 ipcMain.handle("mostrar-arquivo", (_e, caminho) => shell.showItemInFolder(caminho));
+
+
+// ---------------------------------------------------------
+// Google Drive
+//  - link do App da Web do Apps Script (…/exec): lê e grava na planilha (classificação na nuvem)
+//  - link de planilha ou de arquivo compartilhado: só leitura (baixa o CSV)
+// ---------------------------------------------------------
+
+ipcMain.handle("nuvem-codigo", () => fs.readFileSync(path.join(__dirname, "app", "nuvem.gs"), "utf8"));
+
+async function buscar(url, opcoes = {}) {
+  const r = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(60000), ...opcoes });
+  return { status: r.status, tipo: r.headers.get("content-type") || "", texto: await r.text() };
+}
+
+function tipoDeLink(link) {
+  let u;
+  try { u = new URL(String(link).trim()); } catch { return { erro: "isso não parece um link." }; }
+  if (!/^https?:$/.test(u.protocol)) return { erro: "isso não parece um link." };
+  const id = (u.pathname.match(/\/d\/([\w-]{10,})/) || [])[1] || u.searchParams.get("id");
+  if (u.hostname === "docs.google.com" && u.pathname.includes("/spreadsheets/")) {
+    if (!id) return { erro: "não achei o código da planilha no link." };
+    const gid = (u.hash.match(/gid=(\d+)/) || [])[1] || u.searchParams.get("gid");
+    return { tipo: "leitura", url: `https://docs.google.com/spreadsheets/d/${id}/export?format=csv${gid ? "&gid=" + gid : ""}` };
+  }
+  if (u.hostname === "drive.google.com") {
+    if (!id) return { erro: "não achei o código do arquivo no link." };
+    return { tipo: "leitura", url: `https://drive.google.com/uc?export=download&id=${id}` };
+  }
+  if (u.hostname === "script.google.com" && !/\/exec\/?$/.test(u.pathname))
+    return { erro: "este é o link do editor de script. Use o URL do App da Web, que termina em /exec (passo 4)." };
+  return { tipo: "script", url: u.toString() };
+}
+
+const SEM_ACESSO = "o Google pediu login. Confira, na implantação, se \"Quem pode acessar\" está como \"Qualquer pessoa\" (passo 3).";
+
+ipcMain.handle("nuvem-ler", async (_e, link) => {
+  const t = tipoDeLink(link);
+  if (t.erro) return t;
+  try {
+    if (t.tipo === "leitura") {
+      const r = await buscar(t.url);
+      if (r.status === 404) return { erro: "arquivo não encontrado. Confira o link." };
+      if (r.status >= 400 || /text\/html/.test(r.tipo))
+        return { erro: "não consegui baixar. Compartilhe o arquivo como \"Qualquer pessoa com o link\" (ou use o passo a passo para trabalhar na nuvem)." };
+      return { tipo: "leitura", texto: r.texto };
+    }
+    const u = new URL(t.url); u.searchParams.set("acao", "ler");
+    const r = await buscar(u.toString());
+    let j; try { j = JSON.parse(r.texto); } catch { return { erro: /text\/html/.test(r.tipo) ? SEM_ACESSO : `resposta inesperada (HTTP ${r.status}).` }; }
+    if (!j.ok) return { erro: "a planilha respondeu com erro: " + (j.erro || "desconhecido") };
+    return { tipo: "script", url: t.url, planilha: j.planilha, aba: j.aba, colunas: j.colunas, linhas: j.linhas };
+  } catch (err) {
+    return { erro: err.name === "TimeoutError" ? "o Google demorou demais para responder." : "sem conexão com o Google (" + err.message + ")." };
+  }
+});
+
+ipcMain.handle("nuvem-gravar", async (_e, { url, aba, alteracoes }) => {
+  try {
+    const r = await buscar(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ aba, alteracoes }) });
+    let j; try { j = JSON.parse(r.texto); } catch { return { erro: /text\/html/.test(r.tipo) ? SEM_ACESSO : `resposta inesperada (HTTP ${r.status}).` }; }
+    return j.ok ? { ok: true } : { erro: j.erro || "erro na planilha" };
+  } catch (err) {
+    return { erro: err.name === "TimeoutError" ? "o Google demorou demais para responder." : "sem conexão (" + err.message + ")." };
+  }
+});
 
 
 // ---------------------------------------------------------

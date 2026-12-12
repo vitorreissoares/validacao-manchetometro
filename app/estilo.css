@@ -37,6 +37,14 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent-soft);bor
 .soltar{display:block;border:2px dashed #b2bccc;border-radius:16px;padding:40px 20px;text-align:center;background:#fafbfc;cursor:pointer;transition:.15s}
 .soltar.sobre{border-color:var(--accent);background:var(--accent-soft)}
 .soltar b{color:var(--accent)}
+.nuvem-bloco{margin-top:16px;border:1px solid var(--line, #e4e7ec);border-radius:14px;padding:14px 16px;background:#fff}
+.nuvem-bloco .rotulo{font-weight:700;margin-bottom:8px}
+.nuvem-bloco details{margin-top:10px;font-size:14px}
+.nuvem-bloco summary{cursor:pointer;color:var(--accent);font-weight:600}
+.nuvem-bloco ol{margin:10px 0 6px 20px;padding:0;line-height:1.6}
+.nuvem-bloco li{margin-bottom:4px}
+#nuvemStatus a{text-decoration:none;font-size:12px;margin-left:4px}
+.nuvem-ok{color:#027a48}.nuvem-enviando{color:var(--muted)}.nuvem-erro{color:#b42318;font-weight:600}
 .passos{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
 @media(max-width:700px){.passos{grid-template-columns:1fr}}
 .passo{background:#fafbfc;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.45}
