@@ -33,6 +33,7 @@ Os avisos aparecem porque o programa não tem certificado pago da Microsoft ou d
    - **Informações exibidas:** colunas mostradas como etiquetas acima do texto (veículo, data, link…). Endereços viram botões de abrir; o resto copia ao clicar.
    - **Atores:** para cada ator, o validador responde se está presente e, se estiver, a valência. Cada ator gera as colunas `prefixo_presente` e `prefixo_valencia` (ex.: `bolsonaro_presente`, `bolsonaro_valencia`). Inclua, renomeie ou remova atores.
    - **Valências:** opções, cores e descrições (a descrição aparece ao passar o mouse e orienta a IA).
+   - **Termos em destaque:** palavras marcadas em amarelo no título e no texto durante a classificação. O padrão do Manchetômetro é Bolsonaro, Jair, presidente, Governo Federal e governo. Maiúsculas e minúsculas tanto faz, e vale a palavra inteira (para "presidentes", inclua o plural). Inclua vários de uma vez, separados por vírgula.
    - **Orientações da pesquisa:** aparecem à direita em todas as telas e são as instruções da IA. Use `# Título`, `- item` e `**negrito**`, ou importe um `.txt`.
 3. **Categorizar:** presença e valência de cada ator, além de dúvida e observações.
    - O botão só salva quando tudo está respondido. Depois de salvar, o Sorter passa ao próximo texto pendente.

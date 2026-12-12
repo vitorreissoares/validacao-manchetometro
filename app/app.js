@@ -45,6 +45,8 @@ const CONFIG_PADRAO = {
     { valor: "Ambivalente", cor: "#b54708", descricao: "O texto traz avaliações positivas e negativas sem que uma predomine" },
   ],
   orientacoes: ORIENTACOES_PADRAO,
+  // Termos marcados em amarelo no título e no texto (maiúsculas e minúsculas tanto faz)
+  destaques: ["Bolsonaro", "Jair", "presidente", "Governo Federal", "governo"],
   exportarSem: [],
 };
 
@@ -78,6 +80,32 @@ const main = $("main");
 
 function lerJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[m])); }
+// Configurações salvas antes de existir um campo novo recebem o valor padrão dele
+function completarConfig(cfg) {
+  if (!Array.isArray(cfg.destaques)) cfg.destaques = CONFIG_PADRAO.destaques.slice();
+  return cfg;
+}
+
+// Escapa o texto e marca os termos em destaque (palavra inteira, sem diferenciar maiúsculas)
+let cacheDestaque = { chave: null, re: null };
+function destacar(texto) {
+  const termos = (S?.config?.destaques || []).map(t => String(t).trim()).filter(Boolean);
+  const chave = termos.join("\u0000");
+  if (cacheDestaque.chave !== chave) {
+    const ordenados = [...new Set(termos)].sort((a, b) => b.length - a.length) // "Governo Federal" antes de "governo"
+      .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"));
+    cacheDestaque = { chave, re: ordenados.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${ordenados.join("|")})(?![\\p{L}\\p{N}])`, "giu") : null };
+  }
+  const s = String(texto ?? "");
+  if (!cacheDestaque.re) return esc(s);
+  let html = "", ultimo = 0;
+  for (const m of s.matchAll(cacheDestaque.re)) {
+    html += esc(s.slice(ultimo, m.index)) + `<mark class="destaque">${esc(m[0])}</mark>`;
+    ultimo = m.index + m[0].length;
+  }
+  return html + esc(s.slice(ultimo));
+}
+
 function agora() { return new Date().toISOString().replace(/\.\d+Z$/, "Z"); }
 function clonar(o) { return JSON.parse(JSON.stringify(o)); }
 let toastTimer;
@@ -176,7 +204,7 @@ async function salvarArquivo(nome, conteudo, filtros) {
 
 function carregarBase(texto, arquivo, avaliador) {
   const b = lerCSV(texto);
-  const config = clonar(S?.config || lerJSON(CHAVE_CONFIG) || CONFIG_PADRAO);
+  const config = completarConfig(clonar(S?.config || lerJSON(CHAVE_CONFIG) || CONFIG_PADRAO));
   // Colunas geradas por uma configuração anterior não contam como colunas originais da base
   S = { arquivo, separador: b.separador, colunas: b.colunas.slice(), colunasBase: b.colunas.slice(),
         linhas: b.linhas, atual: 0, avaliador, config };
@@ -302,7 +330,7 @@ function telaInicio() {
   };
   if ($("continuar")) $("continuar").onclick = () => {
     if (!nome()) { alert("Digite seu nome antes de começar."); $("nome").focus(); return; }
-    S = salvo; S.avaliador = nome(); garantirColunas(); salvar(); aba = "categorizar"; render();
+    S = salvo; completarConfig(S.config); S.avaliador = nome(); garantirColunas(); salvar(); aba = "categorizar"; render();
   };
 }
 
@@ -356,7 +384,7 @@ function telaCategorizar() {
   const blocos = outras.map(c => {
     const v = String(l[c] ?? "");
     return `<div class="bloco"><div class="rotulo">${esc(c)}</div>${v
-      ? `<div class="valor">${esc(v)}</div>`
+      ? `<div class="valor">${destacar(v)}</div>`
       : `<textarea data-conteudo="${esc(c)}" placeholder="Vazio. Se quiser, cole aqui o conteúdo (fica salvo na coluna ${esc(c)} e é lido pela IA)."></textarea>`}</div>`;
   }).join("");
 
@@ -394,7 +422,7 @@ function telaCategorizar() {
           <span class="chip st-${st}">${NOME_STATUS[st]}${st === "validado" && l.avaliador ? " · " + esc(l.avaliador) : ""}</span>
           ${l.duvida ? '<span class="chip st-duvida">dúvida</span>' : ""}
         </div>
-        <div class="titulo">${esc(l[principal]) || `<span class="status">(${esc(principal)} vazio)</span>`}</div>
+        <div class="titulo">${destacar(l[principal]) || `<span class="status">(${esc(principal)} vazio)</span>`}</div>
       </div>
       ${blocos}
       ${ia}
@@ -510,7 +538,7 @@ function telaLista() {
     <div class="tabela-wrap">${lista.length ? `<table class="lista"><thead><tr><th>#</th><th>Texto</th><th>Situação</th><th>Humano</th><th>IA</th></tr></thead><tbody>
       ${lista.map(l => `<tr data-i="${l._i}">
         <td>${l._i + 1}</td>
-        <td><b>${esc(l[principal])}</b><div class="status">${C().colunasInfo.filter(x => l[x] && !/^https?:/i.test(l[x])).map(x => esc(l[x])).join(" · ")}</div></td>
+        <td><b>${destacar(l[principal])}</b><div class="status">${C().colunasInfo.filter(x => l[x] && !/^https?:/i.test(l[x])).map(x => esc(l[x])).join(" · ")}</div></td>
         <td><span class="chip st-${status(l)}">${NOME_STATUS[status(l)]}</span>${l.duvida ? ' <span class="chip st-duvida">dúvida</span>' : ""}${diverge(l) ? '<div class="diverge">humano ≠ IA</div>' : ""}</td>
         <td>${validado(l) ? atores().map(a => tagCategoria(a, categoria(l, "", a))).join("") + (l.avaliador ? `<div class="status">${esc(l.avaliador)}</div>` : "") : ""}</td>
         <td>${temIA(l) ? atores().map(a => tagCategoria(a, categoria(l, "ia_", a))).join("") : ""}</td>
@@ -779,7 +807,15 @@ function telaConfiguracao() {
       <button class="ghost small" id="addVal" style="margin-top:8px">+ Adicionar valência</button>
     </div>
     <div class="secao">
-      <h3><span class="n">6</span>Orientações da pesquisa</h3>
+      <h3><span class="n">6</span>Termos em destaque</h3>
+      <p class="status">Ficam marcados em <mark class="destaque">amarelo</mark> no título e no texto, na hora da classificação.
+        Maiúsculas e minúsculas tanto faz (“governo” marca também “Governo”). Vale a palavra inteira: para marcar “presidentes”, inclua também o plural.</p>
+      <div class="tags-destaque">${(cfg.destaques || []).map((t, k) => `<span class="tag-destaque">${esc(t)}<button data-dest-rem="${k}" title="Remover">✕</button></span>`).join("") || '<span class="status">Nenhum termo.</span>'}</div>
+      <div class="linha" style="margin-top:10px"><input type="text" id="novoDestaque" placeholder="novo termo (separe vários por vírgula)" style="width:320px">
+        <button class="ghost small" id="addDestaque">Adicionar</button></div>
+    </div>
+    <div class="secao">
+      <h3><span class="n">7</span>Orientações da pesquisa</h3>
       <p class="status">Aparecem à direita em todas as telas e são as instruções que a IA segue. Use <code># Título</code>, <code>- item</code> e <code>**negrito**</code>.</p>
       <textarea id="cfgOri" style="min-height:320px">${esc(cfg.orientacoes)}</textarea>
       <div class="linha" style="margin-top:8px"><button class="ghost small" id="oriImportar">Importar de arquivo .txt / .md</button>
@@ -842,6 +878,16 @@ function telaConfiguracao() {
     if (!nome?.trim() || cfg.valencias.some(v => v.valor === nome.trim())) return;
     cfg.valencias.push({ valor: nome.trim(), cor: "#7c3aed", descricao: "" }); aplicar();
   };
+  const addDestaque = () => {
+    const novos = $("novoDestaque").value.split(",").map(t => t.trim()).filter(Boolean);
+    if (!novos.length) return;
+    const existentes = new Set(cfg.destaques.map(t => t.toLowerCase()));
+    novos.forEach(t => { if (!existentes.has(t.toLowerCase())) { cfg.destaques.push(t); existentes.add(t.toLowerCase()); } });
+    aplicar(); $("novoDestaque").focus();
+  };
+  $("addDestaque").onclick = addDestaque;
+  $("novoDestaque").onkeydown = e => { if (e.key === "Enter") addDestaque(); };
+  document.querySelectorAll("[data-dest-rem]").forEach(b => b.onclick = () => { cfg.destaques.splice(Number(b.dataset.destRem), 1); aplicar(); });
   $("cfgOri").oninput = e => { cfg.orientacoes = e.target.value; salvar(); $("painelOri").innerHTML = orientacoesHTML(); };
   $("oriImportar").onclick = () => $("oriArquivo").click();
   $("oriArquivo").onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { cfg.orientacoes = r.result; aplicar(); }; r.readAsText(f, "utf-8"); };
@@ -944,6 +990,6 @@ window.addEventListener("beforeunload", () => { if (S) salvar(true); });
 (async () => {
   chaveApi = sessionStorage.getItem("sorter:chave") || (temPrograma ? await window.sorter.lerChave() : "") || "";
   const salvo = lerJSON(CHAVE_ESTADO);
-  if (salvo?.linhas?.length && salvo.avaliador && salvo.config) { S = salvo; garantirColunas(); }
+  if (salvo?.linhas?.length && salvo.avaliador && salvo.config) { S = salvo; completarConfig(S.config); garantirColunas(); }
   render();
 })();

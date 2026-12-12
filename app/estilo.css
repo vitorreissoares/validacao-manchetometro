@@ -159,3 +159,10 @@ details.corpo textarea{min-height:180px;font-size:15px;background:#f8fafc}
 .grupo-col{margin-top:14px}
 .grupo-col .titulo-grupo{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .grupo-col .titulo-grupo a{font-size:12px;text-transform:none;letter-spacing:0;font-weight:600}
+
+/* termos em destaque */
+mark.destaque{background:#fde68a;color:inherit;padding:0 2px;border-radius:3px}
+.tags-destaque{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.tag-destaque{display:inline-flex;align-items:center;gap:6px;background:#fef3c7;border:1px solid #fcd34d;color:#78350f;padding:4px 6px 4px 12px;border-radius:99px;font-size:14px;font-weight:600}
+.tag-destaque button{background:transparent;padding:0 6px;color:#92400e;font-size:12px;border-radius:99px}
+.tag-destaque button:hover{background:#fde68a}
