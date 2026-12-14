@@ -185,3 +185,12 @@ mark.destaque{background:#fde68a;color:inherit;padding:0 2px;border-radius:3px}
 .abas .inicio-bt{display:inline-flex;align-items:center;gap:6px}
 .chip.st-avalidar{background:#fef0c7;color:#93370d;font-weight:700}
 .chip.st-conferido{background:#d1fadf;color:#05603a;font-weight:700}
+
+/* Página Início: lista de trabalhos e configuração recolhida */
+.trabalhos{display:flex;flex-direction:column;gap:8px}
+.trabalho{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid #e4e7ec;border-radius:12px;padding:10px 14px}
+.trabalho.aberto{border-color:var(--accent);background:var(--accent-soft)}
+.trabalho .t-info{min-width:0;flex:1}
+.config-toggle{display:flex;align-items:center;gap:10px;width:100%;margin-top:14px;padding:10px 12px;border:1px dashed #b2bccc;border-radius:10px;background:#fafbfc;font-weight:700;cursor:pointer;text-align:left}
+.config-toggle:hover{border-color:var(--accent);color:var(--accent)}
+.config-toggle .status{font-weight:400}

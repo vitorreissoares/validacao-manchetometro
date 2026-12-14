@@ -55,6 +55,63 @@ ipcMain.handle("mostrar-arquivo", (_e, caminho) => shell.showItemInFolder(caminh
 
 
 // ---------------------------------------------------------
+// Trabalhos: cada base aberta é um trabalho, guardado em userData/trabalhos/<id>.json
+// (com um <id>.meta.json pequeno para a lista da página Início)
+// ---------------------------------------------------------
+
+function pastaTrabalhos() {
+  const p = path.join(app.getPath("userData"), "trabalhos");
+  fs.mkdirSync(p, { recursive: true });
+  return p;
+}
+const idValido = id => typeof id === "string" && /^[\w-]{1,64}$/.test(id);
+function gravarAtomico(arquivo, texto) {
+  const tmp = arquivo + ".tmp";
+  fs.writeFileSync(tmp, texto, "utf8");
+  fs.renameSync(tmp, arquivo);
+}
+function salvarTrabalho(id, dados, meta) {
+  if (!idValido(id)) throw new Error("id inválido");
+  const p = pastaTrabalhos();
+  gravarAtomico(path.join(p, id + ".json"), dados);
+  gravarAtomico(path.join(p, id + ".meta.json"), JSON.stringify(meta));
+  return true;
+}
+
+ipcMain.handle("trabalhos-listar", () => {
+  const p = pastaTrabalhos();
+  return fs.readdirSync(p).filter(f => f.endsWith(".meta.json")).map(f => {
+    try { return JSON.parse(fs.readFileSync(path.join(p, f), "utf8")); } catch { return null; }
+  }).filter(Boolean).sort((a, b) => String(b.atualizado).localeCompare(String(a.atualizado)));
+});
+ipcMain.handle("trabalho-ler", (_e, id) => {
+  if (!idValido(id)) return null;
+  try { return fs.readFileSync(path.join(pastaTrabalhos(), id + ".json"), "utf8"); } catch { return null; }
+});
+ipcMain.handle("trabalho-salvar", (_e, id, dados, meta) => salvarTrabalho(id, dados, meta));
+ipcMain.on("trabalho-salvar-sync", (e, id, dados, meta) => {   // ao fechar a janela
+  try { e.returnValue = salvarTrabalho(id, dados, meta); } catch { e.returnValue = false; }
+});
+ipcMain.handle("trabalho-excluir", (_e, id) => {
+  if (!idValido(id)) return false;
+  for (const f of [id + ".json", id + ".meta.json"]) fs.rmSync(path.join(pastaTrabalhos(), f), { force: true });
+  return true;
+});
+
+// Avisos e confirmações. Os alert()/confirm() do navegador deixam a janela sem foco de teclado
+// em alguns sistemas (os campos param de aceitar digitação); estes devolvem o foco à janela.
+ipcMain.on("dialogo", (e, { tipo, mensagem }) => {
+  const confirmar = tipo === "confirmar";
+  const r = dialog.showMessageBoxSync(janela, {
+    type: confirmar ? "question" : "info", title: NOME, message: String(mensagem),
+    buttons: confirmar ? ["OK", "Cancelar"] : ["OK"], defaultId: 0, cancelId: confirmar ? 1 : 0, noLink: true,
+  });
+  janela?.focus(); janela?.webContents.focus();
+  e.returnValue = confirmar ? r === 0 : true;
+});
+
+
+// ---------------------------------------------------------
 // Google Drive
 //  - link do App da Web do Apps Script (…/exec): lê e grava na planilha (classificação na nuvem)
 //  - link de planilha ou de arquivo compartilhado: só leitura (baixa o CSV)

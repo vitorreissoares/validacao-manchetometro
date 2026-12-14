@@ -104,6 +104,8 @@ let sugestaoIA = null;
 let abrirExemplo = null;  // definida na tela inicial  // respostas da IA pedidas na tela de categorização, ainda não salvas  // resultado do último "Testar chave"
 let loteIA = null;
 const temPrograma = !!window.sorter;
+// Avisos e confirmações pelo programa: os do navegador deixam a janela sem foco de teclado em alguns sistemas
+if (temPrograma) { window.alert = m => window.sorter.alerta(m); window.confirm = m => window.sorter.confirmar(m); }
 
 const $ = id => document.getElementById(id);
 const main = $("main");
@@ -113,7 +115,7 @@ function esc(s) { return String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;
 // Configurações salvas antes de existir um campo novo recebem o valor padrão dele
 function completarConfig(cfg) {
   for (const [k, v] of Object.entries(CONFIG_VAZIA)) if (cfg[k] === undefined) cfg[k] = clonar(v);
-  cfg.categorias.forEach(c => { c.opcoes = c.opcoes || []; c.prompt = c.prompt || ""; });
+  cfg.categorias.forEach(c => { c.opcoes = c.opcoes || []; c.prompt = c.prompt || ""; c.multipla = !!c.multipla; });
   return cfg;
 }
 
@@ -159,15 +161,48 @@ function pedirTexto(titulo, valor = "", dica = "") {
   });
 }
 
+/* Trabalhos: cada base aberta é um trabalho independente, guardado à parte.
+   No programa, em arquivos na pasta de dados; no navegador, no localStorage. */
+const armazem = temPrograma ? {
+  listar: () => window.sorter.trabalhos(),
+  ler: async id => { const t = await window.sorter.lerTrabalho(id); return t ? JSON.parse(t) : null; },
+  salvar: (id, dados, meta) => window.sorter.salvarTrabalho(id, dados, meta),
+  salvarJa: (id, dados, meta) => window.sorter.salvarTrabalhoJa(id, dados, meta),
+  excluir: id => window.sorter.excluirTrabalho(id),
+} : {
+  listar: async () => Object.values(lerJSON("sorter:trabalhos") || {}).sort((a, b) => String(b.atualizado).localeCompare(String(a.atualizado))),
+  ler: async id => lerJSON("sorter:trabalho:" + id),
+  salvar: async (id, dados, meta) => { localStorage.setItem("sorter:trabalho:" + id, dados); const i = lerJSON("sorter:trabalhos") || {}; i[id] = meta; localStorage.setItem("sorter:trabalhos", JSON.stringify(i)); },
+  salvarJa(id, dados, meta) { this.salvar(id, dados, meta); },
+  excluir: async id => { localStorage.removeItem("sorter:trabalho:" + id); const i = lerJSON("sorter:trabalhos") || {}; delete i[id]; localStorage.setItem("sorter:trabalhos", JSON.stringify(i)); },
+};
+let trabalhos = [];   // lista (metadados) para a página Início
+const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+function metaTrabalho() {
+  const c = contagem();
+  return { id: S.id, arquivo: S.arquivo, projeto: C().projeto || "", nuvem: !!S.nuvem, url: S.nuvem?.url || "", modo: C().modo, total: c.total,
+    categorizados: c.validado + c.ia, validados: c.conferido, atualizado: new Date().toISOString() };
+}
+
 let salvarTimer;
 function salvar(imediato) {
   clearTimeout(salvarTimer);
-  const f = () => {
-    try { localStorage.setItem(CHAVE_ESTADO, JSON.stringify(S)); }
+  if (!S) return;
+  if (!S.id) S.id = novoId();
+  const f = async () => {
+    if (!S) return;
+    const meta = metaTrabalho();
+    trabalhos = [meta, ...trabalhos.filter(t => t.id !== meta.id)];
+    try { await armazem.salvar(S.id, JSON.stringify(S), meta); }
     catch (e) { alert("Não foi possível salvar o progresso (" + e.message + "). Exporte o CSV para não perder o trabalho."); }
   };
   imediato ? f() : (salvarTimer = setTimeout(f, 400));
   if (S?.nuvem) agendarNuvem();
+}
+function salvarAoFechar() {
+  if (!S?.id) return;
+  try { armazem.salvarJa(S.id, JSON.stringify(S), metaTrabalho()); } catch { /* sem o que fazer ao fechar */ }
 }
 function salvarPref() { localStorage.setItem(CHAVE_PREF, JSON.stringify(pref)); }
 
@@ -178,6 +213,10 @@ const valencias = () => C().valencias;
 const colP = a => a.prefixo + "_presente";
 const colV = a => a.prefixo + "_valencia";
 const categorias = () => C().categorias;
+// Categoria com várias opções: ficam na mesma coluna, separadas por "; ", na ordem das opções
+const SEP_CAT = "; ";
+const partesCat = v => String(v ?? "").split(/\s*;\s*/).map(x => x.trim()).filter(Boolean);
+const juntarCat = (c, valores) => c.opcoes.map(o => o.valor).filter(v => valores.includes(v)).join(SEP_CAT);
 const modoValidar = () => C().modo === "validar";
 const temPerguntas = () => atores().length + categorias().length > 0;
 function colunasCategorizacao() { return [...atores().flatMap(a => [colP(a), colV(a)]), ...categorias().map(c => c.coluna), "duvida", "observacoes"]; }
@@ -299,7 +338,7 @@ function carregarDados(b, arquivo, avaliador, nuvem = null, configAtual = null) 
   b.linhas.forEach((l, i) => { l._i = i; });
   if (nuvem) { S.nuvem = nuvem; S.linhas.forEach(marcarEnviado); }   // o que veio da planilha já está lá
   garantirColunas();
-  S.atual = proximoPendente(-1) ?? 0;
+  S.atual = proximoParaAnalise(-1) ?? 0;   // primeiro pendente ou, na validação, o primeiro a validar
   salvar(true);
 }
 
@@ -427,7 +466,7 @@ function proximoPendente(depoisDe) {
 function proximoParaAnalise(depoisDe) {
   const n = S.linhas.length;
   const falta = l => modoValidar() ? situacao(l) === "avalidar" : status(l) !== "validado";
-  for (let k = 1; k < n; k++) { const i = (depoisDe + k) % n; if (falta(S.linhas[i])) return i; }
+  for (let k = 1; k <= n; k++) { const i = (((depoisDe + k) % n) + n) % n; if (falta(S.linhas[i])) return i; }
   return null;
 }
 function contagem() {
@@ -463,33 +502,42 @@ function atualizarTopo() {
    Tela inicial
    ========================================================= */
 
-let mostrarCarga = false;   // na página Início com uma base aberta: mostra as opções para carregar outra
+let configAberta = false;   // a configuração da pesquisa fica recolhida até a pessoa clicar
+
+function nomeTrabalho(t) { return t.projeto ? `${t.projeto} — ${t.arquivo}` : t.arquivo; }
 
 function telaInicio() {
-  const salvo = S ? null : lerJSON(CHAVE_ESTADO);
-  const carga = !S || mostrarCarga;
   const c = S ? contagem() : null;
-  main.innerHTML = `<div class="inicio ${S ? "largo" : ""}">
+  const aberto = S?.id;
+  const nomeSalvo = S?.avaliador || localStorage.getItem("sorter:nome") || "";
+  if (S && !temPerguntas()) configAberta = true;   // sem critérios não há o que classificar: mostra a configuração
+  main.innerHTML = `<div class="inicio largo">
     <div class="card pad">
-      ${!S ? `<p style="font-size:17px;margin-top:0">Classifique suas unidades de pesquisa de forma prática e com IA, quando quiser!</p>` : ""}
-      ${S ? `<div class="base-atual">
-          <div><div class="rotulo">Base</div><b>${esc(S.arquivo)}</b>${S.nuvem ? ' <span class="chip">☁ Google Drive</span>' : ""}
-            <div class="status">${c.total} textos · ${c.validado + c.ia} categorizados${c.ia ? ` (${c.ia} pela IA)` : ""}${modoValidar() ? ` · ${c.conferido} validados` : ""}</div></div>
-          <button class="ghost small" id="outraBase">${mostrarCarga ? "Cancelar" : "Carregar outra base"}</button>
-        </div>` : ""}
-      ${salvo?.linhas?.length ? `<div class="info linha" style="justify-content:space-between">
-          <span>Há um trabalho salvo: <b>${esc(salvo.arquivo)}</b>${salvo.nuvem ? " (☁ Google Drive)" : ""} — ${salvo.linhas.filter(l => l.categorizado_em).length} de ${salvo.linhas.length} categorizados.</span>
-          <span class="linha"><button class="perigo small" id="excluirSalvo" title="Apaga o trabalho salvo neste computador">Excluir</button>
-          <button class="primary small" id="continuar">Continuar</button></span></div>` : ""}
-      <div class="campo" style="margin:14px 0">Seu nome
-        <input type="text" id="nome" placeholder="Fica registrado em cada categorização" value="${esc(S?.avaliador || salvo?.avaliador || "")}" style="max-width:360px">
+      <p style="font-size:17px;margin-top:0">Classifique suas unidades de pesquisa de forma prática e com IA, quando quiser!</p>
+      <div class="campo" style="margin:0 0 4px">Seu nome
+        <input type="text" id="nome" placeholder="Fica registrado em cada categorização" value="${esc(nomeSalvo)}" style="max-width:360px">
       </div>
-      ${carga ? `${S ? '<div class="aviso">A base nova substitui a atual. A configuração da pesquisa é mantida. Exporte o CSV da base atual antes, se precisar.</div>' : ""}
+    </div>
+
+    ${trabalhos.length ? `<div class="card pad">
+      <h3 style="margin:0 0 10px">Seus trabalhos</h3>
+      <div class="trabalhos">${trabalhos.map(t => `<div class="trabalho ${t.id === aberto ? "aberto" : ""}">
+        <div class="t-info"><b>${esc(nomeTrabalho(t))}</b>${t.nuvem ? ' <span class="chip">☁ Google Drive</span>' : ""}${t.id === aberto ? ' <span class="chip st-validado">aberto</span>' : ""}
+          <div class="status">${t.total} textos · ${t.categorizados} categorizados${t.modo === "validar" ? ` · ${t.validados} validados` : ""} · ${esc(new Date(t.atualizado).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }))}</div></div>
+        <div class="linha">
+          <button class="perigo small" data-excluir="${esc(t.id)}" title="Apaga este trabalho deste computador">Excluir</button>
+          <button class="ghost small" data-configurar="${esc(t.id)}" title="Abre e mostra a configuração da pesquisa">⚙ Configurar</button>
+          <button class="primary small" data-abrir="${esc(t.id)}">${t.id === aberto ? "Continuar" : "Abrir"}</button>
+        </div></div>`).join("")}</div>
+    </div>` : ""}
+
+    <div class="card pad">
+      <h3 style="margin:0 0 10px">${trabalhos.length ? "Novo trabalho" : "Comece por aqui"}</h3>
       <label class="soltar" id="soltar">
         <input type="file" id="arquivo" accept=".csv,text/csv" hidden>
         <div style="font-size:34px">📄</div>
         <p style="margin:6px 0"><b>Escolha o arquivo</b> ou arraste-o para cá</p>
-        <div class="status">Sem classificação, para classificar, ou já classificado, para validar.</div>
+        <div class="status">Sem classificação, para classificar, ou já classificado, para validar. Os outros trabalhos continuam salvos.</div>
       </label>
       <div class="nuvem-bloco">
         <div class="rotulo">☁ Ou classifique direto no Google Drive</div>
@@ -505,49 +553,84 @@ function telaInicio() {
           <p class="status">Cada categorização é gravada na hora na planilha. Envie o mesmo link aos outros pesquisadores para trabalharem juntos; não o divulgue fora da equipe.
             Com o link comum de uma planilha compartilhada (“qualquer pessoa com o link”), o Sort só lê a base e o trabalho fica no computador.</p>
         </details>
-      </div>` : ""}
-      ${!S ? `<div class="passos">
-        <div class="passo"><b>1 · Carregue a base</b></div>
-        <div class="passo"><b>2 · Defina os critérios</b></div>
-        <div class="passo"><b>3 · Classifique ou valide</b></div>
-      </div>` : ""}
+      </div>
     </div>
-    ${S ? `<div class="card config">${configHTML()}</div>
-      <div class="card pad comecar">
-        <span class="status">${temPerguntas() ? `${atores().length} ator${atores().length === 1 ? "" : "es"} e ${categorias().length} categoria${categorias().length === 1 ? "" : "s"}. As mudanças valem na hora.`
-          : "Defina pelo menos um ator ou uma categoria para começar."}</span>
-        <button class="primary" id="comecar" ${temPerguntas() && C().colunasConteudo.length ? "" : "disabled"}>${modoValidar() ? "Começar a validar →" : "Começar a classificar →"}</button>
-      </div>` : ""}
+
+    ${S ? `<div class="card pad aberto-card">
+      <div class="base-atual">
+        <div><div class="rotulo">Trabalho aberto</div><b>${esc(nomeTrabalho(metaTrabalho()))}</b>${S.nuvem ? ' <span class="chip">☁ Google Drive</span>' : ""}
+          <div class="status">${c.total} textos · ${c.validado + c.ia} categorizados${c.ia ? ` (${c.ia} pela IA)` : ""}${modoValidar() ? ` · ${c.conferido} validados` : ""}
+            · ${atores().length} ator${atores().length === 1 ? "" : "es"} e ${categorias().length} categoria${categorias().length === 1 ? "" : "s"}</div></div>
+        <button class="primary" id="comecar" ${temPerguntas() && C().colunasConteudo.length ? "" : "disabled"}>${modoValidar() ? "Validar →" : "Classificar →"}</button>
+      </div>
+      <button class="config-toggle" id="configToggle" aria-expanded="${configAberta}">⚙ Configuração da pesquisa ${configAberta ? "▴" : "▾"}
+        <span class="status">${temPerguntas() ? "critérios, categorias, prompts da IA e orientações" : "defina os critérios para começar"}</span></button>
+    </div>
+    ${configAberta ? `<div class="card config">${configHTML()}</div>` : ""}` : ""}
+
     <p class="status" style="text-align:center">Os dados ficam neste computador (ou na sua planilha, se usar o Google Drive). O texto só vai para a IA quando você a usa.</p>
   </div>`;
 
   const nome = () => $("nome").value.trim();
-  if (S) $("nome").onchange = () => { if (nome()) { S.avaliador = nome(); salvar(); atualizarTopo(); } };
-  if ($("outraBase")) $("outraBase").onclick = () => { mostrarCarga = !mostrarCarga; telaInicio(); };
-  if ($("comecar")) $("comecar").onclick = () => {
-    if (!nome()) { alert("Digite seu nome antes de começar."); $("nome").focus(); return; }
-    S.avaliador = nome();
-    const prox = proximoParaAnalise(-1); if (prox !== null) S.atual = prox;
-    aba = "categorizar"; salvar(); render(); window.scrollTo(0, 0);
-  };
-  if (S) ligarConfig();
+  const exigirNome = () => { if (nome()) return true; alert("Digite seu nome antes de começar."); $("nome").focus(); return false; };
+  $("nome").onchange = () => { localStorage.setItem("sorter:nome", nome()); if (S && nome()) { S.avaliador = nome(); salvar(); atualizarTopo(); } };
+  const ocupado = () => { if (loteIA && !loteIA.fim) { alert("Espere a IA terminar ou clique em Parar (aba IA)."); return true; } return false; };
 
-  // Carregar uma base (arquivo, exemplo ou Google Drive). A configuração atual é mantida ao trocar de base.
-  const substituir = arquivo => {
-    const atual = S || salvo;
-    if (!atual?.linhas?.some(l => l.categorizado_em)) return true;
-    return confirm(`Carregar "${arquivo}" substitui ${S ? "a base atual" : "o trabalho salvo"} ("${atual.arquivo}"). Já exportou o CSV? Continuar?`);
+  // Trabalhos salvos
+  const abrirTrabalho = async (id, destino) => {
+    if (ocupado() || !exigirNome()) return;
+    if (S?.id !== id) {
+      if (S) { clearTimeout(salvarTimer); await armazem.salvar(S.id, JSON.stringify(S), metaTrabalho()); await sincronizarNuvem(); }
+      const t = await armazem.ler(id);
+      if (!t) { alert("Não foi possível abrir este trabalho."); return; }
+      S = t; S.id = id; completarConfig(S.config); garantirColunas(); sugestaoIA = null; loteIA = null;
+    }
+    S.avaliador = nome(); salvar();
+    configAberta = destino === "config" || !temPerguntas();
+    if (configAberta) { configAberta = true; aba = "inicio"; render(); $("configToggle")?.scrollIntoView({ behavior: "smooth" }); }
+    else { aba = "categorizar"; render(); window.scrollTo(0, 0); }
+    if (S.nuvem) atualizarDaNuvem(true);   // envia o que faltou e traz o que outros gravaram
   };
-  const aberta = (msg) => {
-    mostrarCarga = false; aba = "inicio"; render(); window.scrollTo(0, 0);
+  document.querySelectorAll("[data-abrir]").forEach(b => b.onclick = () => abrirTrabalho(b.dataset.abrir));
+  document.querySelectorAll("[data-configurar]").forEach(b => b.onclick = () => abrirTrabalho(b.dataset.configurar, "config"));
+  document.querySelectorAll("[data-excluir]").forEach(b => b.onclick = async () => {
+    const t = trabalhos.find(x => x.id === b.dataset.excluir);
+    if (S?.id === t.id && ocupado()) return;
+    if (!confirm(`Excluir o trabalho "${nomeTrabalho(t)}"${t.categorizados ? ` (${t.categorizados} textos categorizados)` : ""}?\n\nIsso não pode ser desfeito. Se ainda não exportou o CSV, cancele, abra o trabalho e exporte antes.${t.nuvem ? "\n\nA planilha do Google não é apagada." : ""}`)) return;
+    await armazem.excluir(t.id);
+    trabalhos = trabalhos.filter(x => x.id !== t.id);
+    if (S?.id === t.id) { clearTimeout(salvarTimer); S = null; }
+    render(); toast("Trabalho excluído.");
+  });
+
+  if (S) {
+    $("comecar").onclick = () => {
+      if (!exigirNome()) return;
+      S.avaliador = nome();
+      // Continua no texto atual se ele ainda não foi feito; senão, vai para o próximo a analisar
+      const l = S.linhas[S.atual], feito = !l || (modoValidar() ? !!l.validacao : status(l) === "validado");
+      if (feito) { const prox = proximoParaAnalise(S.atual ?? -1); if (prox !== null) S.atual = prox; }
+      configAberta = false; aba = "categorizar"; salvar(); render(); window.scrollTo(0, 0);
+    };
+    $("configToggle").onclick = () => { configAberta = !configAberta; telaInicio(); if (configAberta) $("configToggle").scrollIntoView({ behavior: "smooth" }); };
+    if (configAberta) ligarConfig();
+  }
+
+  // Novo trabalho: arquivo, exemplo ou Google Drive. Os trabalhos anteriores continuam salvos.
+  const aberta = msg => {
+    trabalhos = [metaTrabalho(), ...trabalhos.filter(t => t.id !== S.id)];
+    configAberta = !temPerguntas(); aba = "inicio"; render();
+    $("configToggle")?.scrollIntoView({ behavior: "smooth" });
     toast(msg + (temPerguntas() ? "" : " Agora defina os critérios da pesquisa."));
   };
-  const iniciar = (texto, arquivo, modelo = null) => {
-    if (!nome()) { alert("Digite seu nome antes de começar."); $("nome").focus(); return; }
-    if (!substituir(arquivo)) return;
-    const config = modelo ? clonar(modelo) : S?.config;
-    try { S = null; carregarBase(texto, arquivo, nome(), config); aberta(`${S.linhas.length} textos carregados.`); }
-    catch (e) { S = null; alert("Não foi possível ler o arquivo: " + e.message); render(); }
+  const trocarPara = async () => { if (S) { clearTimeout(salvarTimer); await armazem.salvar(S.id, JSON.stringify(S), metaTrabalho()); await sincronizarNuvem(); } };
+  const iniciar = async (texto, arquivo, modelo = null) => {
+    if (ocupado() || !exigirNome()) return;
+    let b;
+    try { b = lerCSV(texto); } catch (e) { alert("Não foi possível ler o arquivo: " + e.message); return; }
+    await trocarPara();
+    S = null; carregarDados(b, arquivo, nome(), null, modelo ? clonar(modelo) : null);
+    aberta(`Novo trabalho: ${S.linhas.length} textos.`);
   };
   abrirExemplo = async () => {   // menu Arquivo › Abrir base de exemplo
     try {
@@ -555,52 +638,40 @@ function telaInicio() {
       iniciar(texto, "base.csv", MODELO_MANCHETOMETRO);
     } catch (err) { alert("Não foi possível abrir a base de exemplo (" + err.message + ")."); }
   };
-  if (carga) {
-    const lerArquivo = f => { if (!f) return; const r = new FileReader(); r.onload = () => iniciar(r.result, f.name); r.readAsText(f, "utf-8"); };
-    $("arquivo").onchange = e => lerArquivo(e.target.files[0]);
-    if (temPrograma) $("soltar").onclick = async e => {
-      e.preventDefault();
-      const r = await window.sorter.abrirArquivo({ titulo: "Escolha a base (.csv)" });
-      if (r) iniciar(r.conteudo, r.nome);
-    };
-    const z = $("soltar");
-    z.ondragover = e => { e.preventDefault(); z.classList.add("sobre"); };
-    z.ondragleave = () => z.classList.remove("sobre");
-    z.ondrop = e => { e.preventDefault(); z.classList.remove("sobre"); lerArquivo(e.dataTransfer.files[0]); };
-    $("copiarCodigo").onclick = async e => {
-      e.preventDefault();
-      const codigo = temPrograma ? await window.sorter.nuvemCodigo() : await (await fetch("nuvem.gs")).text();
-      await navigator.clipboard.writeText(codigo); toast("Código copiado. Cole no Apps Script.");
-    };
-    $("linkNuvem").onkeydown = e => { if (e.key === "Enter") $("abrirNuvem").click(); };
-    $("abrirNuvem").onclick = async () => {
-      const link = $("linkNuvem").value.trim();
-      if (!link) { $("passoNuvem").open = true; $("linkNuvem").focus(); return; }
-      if (!nome()) { alert("Digite seu nome antes de começar."); $("nome").focus(); return; }
-      if (!temPrograma) return alert("O Google Drive só funciona no aplicativo instalado.");
-      const bt = $("abrirNuvem"); bt.disabled = true; bt.textContent = "Abrindo…";
-      const r = await window.sorter.nuvemLer(link);
-      bt.disabled = false; bt.textContent = "Abrir";
-      if (r.erro) return alert("Não foi possível abrir: " + r.erro);
-      if (r.tipo === "leitura") return iniciar(r.texto, "planilha do Google Drive");
-      if ((S || salvo)?.nuvem?.url !== r.url && !substituir(r.planilha || "a planilha")) return;
-      const config = S?.config;
-      try {
-        S = null; carregarDados(baseDaNuvem(r), r.planilha || "Planilha do Google", nome(), { url: r.url, aba: r.aba }, config);
-        aberta(`${S.linhas.length} textos da planilha “${r.planilha}”. Cada categorização é gravada lá.`);
-      } catch (e) { S = null; alert("Não foi possível ler a planilha: " + e.message); render(); }
-    };
-  }
-  if ($("excluirSalvo")) $("excluirSalvo").onclick = () => {
-    const feitos = salvo.linhas.filter(l => l.categorizado_em).length;
-    if (!confirm(`Excluir o trabalho salvo "${salvo.arquivo}"${feitos ? ` (${feitos} texto${feitos === 1 ? "" : "s"} categorizado${feitos === 1 ? "" : "s"})` : ""}?\n\nIsso não pode ser desfeito. Se ainda não exportou o CSV, cancele e exporte antes.`)) return;
-    localStorage.removeItem(CHAVE_ESTADO); S = null; telaInicio(); toast("Trabalho salvo excluído.");
+  const lerArquivo = f => { if (!f) return; const r = new FileReader(); r.onload = () => iniciar(r.result, f.name); r.readAsText(f, "utf-8"); };
+  $("arquivo").onchange = e => lerArquivo(e.target.files[0]);
+  if (temPrograma) $("soltar").onclick = async e => {
+    e.preventDefault();
+    const r = await window.sorter.abrirArquivo({ titulo: "Escolha a base (.csv)" });
+    if (r) iniciar(r.conteudo, r.nome);
   };
-  if ($("continuar")) $("continuar").onclick = () => {
-    if (!nome()) { alert("Digite seu nome antes de começar."); $("nome").focus(); return; }
-    S = salvo; completarConfig(S.config); S.avaliador = nome(); garantirColunas(); salvar();
-    aba = temPerguntas() ? "categorizar" : "inicio"; render();
-    if (S.nuvem) atualizarDaNuvem(true);   // envia o que faltou e traz o que outros gravaram
+  const z = $("soltar");
+  z.ondragover = e => { e.preventDefault(); z.classList.add("sobre"); };
+  z.ondragleave = () => z.classList.remove("sobre");
+  z.ondrop = e => { e.preventDefault(); z.classList.remove("sobre"); lerArquivo(e.dataTransfer.files[0]); };
+  $("copiarCodigo").onclick = async e => {
+    e.preventDefault();
+    const codigo = temPrograma ? await window.sorter.nuvemCodigo() : await (await fetch("nuvem.gs")).text();
+    await navigator.clipboard.writeText(codigo); toast("Código copiado. Cole no Apps Script.");
+  };
+  $("linkNuvem").onkeydown = e => { if (e.key === "Enter") $("abrirNuvem").click(); };
+  $("abrirNuvem").onclick = async () => {
+    const link = $("linkNuvem").value.trim();
+    if (!link) { $("passoNuvem").open = true; $("linkNuvem").focus(); return; }
+    if (ocupado() || !exigirNome()) return;
+    if (!temPrograma) return alert("O Google Drive só funciona no aplicativo instalado.");
+    const bt = $("abrirNuvem"); bt.disabled = true; bt.textContent = "Abrindo…";
+    const r = await window.sorter.nuvemLer(link);
+    bt.disabled = false; bt.textContent = "Abrir";
+    if (r.erro) return alert("Não foi possível abrir: " + r.erro);
+    if (r.tipo === "leitura") return iniciar(r.texto, "planilha do Google Drive");
+    const jaExiste = trabalhos.find(t => t.nuvem && t.url === r.url);
+    if (jaExiste && confirm(`Esta planilha já é o trabalho "${nomeTrabalho(jaExiste)}". Abrir esse trabalho em vez de criar outro?`)) return abrirTrabalho(jaExiste.id);
+    let b;
+    try { b = baseDaNuvem(r); } catch (e) { return alert("Não foi possível ler a planilha: " + e.message); }
+    await trocarPara();
+    S = null; carregarDados(b, r.planilha || "Planilha do Google", nome(), { url: r.url, aba: r.aba });
+    aberta(`Novo trabalho: ${S.linhas.length} textos da planilha “${r.planilha}”. Cada categorização é gravada lá.`);
   };
 }
 
@@ -638,6 +709,10 @@ function configHTML() {
         <button class="ghost small" id="cfgModelo">Usar modelo: Manchetômetro</button>
         <button class="ghost small" id="cfgLimpar">Começar do zero</button>
       </div>
+      ${trabalhos.some(t => t.id !== S.id) ? `<div class="linha" style="margin-top:8px">
+        <select id="cfgCopiarDe" style="max-width:420px"><option value="">Copiar os critérios de outro trabalho…</option>
+          ${trabalhos.filter(t => t.id !== S.id).map(t => `<option value="${esc(t.id)}">${esc(nomeTrabalho(t))}</option>`).join("")}</select>
+        <button class="ghost small" id="cfgCopiar">Copiar</button></div>` : ""}
     </div>
     <div class="secao">
       <h3><span class="n">2</span>Colunas com o conteúdo a classificar</h3>
@@ -680,7 +755,8 @@ function configHTML() {
     </div>
     <div class="secao">
       <h3><span class="n">5</span>Categorias do texto</h3>
-      <p class="status">Perguntas sobre o texto como um todo (tema, enquadramento, tipo…), com uma resposta entre as opções definidas. Cada categoria
+      <p class="status">Perguntas sobre o texto como um todo (tema, enquadramento, tipo…). O texto pode receber uma ou várias opções de cada categoria
+        (na coluna, separadas por “; ”). Cada categoria
         vira uma coluna na base${naPlanilha}. Se a coluna já existir na base, as opções são preenchidas com os valores que ela tem.</p>
       ${cfg.categorias.map((c, k) => `<div class="cat-bloco">
         <div class="linha">
@@ -688,6 +764,8 @@ function configHTML() {
           <span class="status">coluna</span><input type="text" data-cat-coluna="${k}" value="${esc(c.coluna)}" style="width:180px">
           <button class="icone" data-cat-rem="${k}" title="Remover categoria">✕</button>
         </div>
+        <label class="status linha" style="gap:6px;margin-top:8px"><input type="checkbox" data-cat-multi="${k}" ${c.multipla ? "checked" : ""}>
+          Um texto pode ter mais de uma opção desta categoria</label>
         ${c.opcoes.length ? `<table class="editavel" style="margin-top:8px"><tr><th style="width:220px">Opção</th><th>Descrição (orienta o pesquisador e a IA)</th><th></th></tr>
           ${c.opcoes.map((o, j) => `<tr><td><input type="text" data-op-valor="${k}:${j}" value="${esc(o.valor)}"></td>
             <td><input type="text" data-op-desc="${k}:${j}" value="${esc(o.descricao || "")}"></td>
@@ -721,7 +799,7 @@ function configHTML() {
 
 // Opções de uma categoria a partir dos valores que a coluna já tem na base
 function opcoesDaBase(coluna) {
-  const vals = [...new Set(S.linhas.map(l => String(l[coluna] ?? "").trim()).filter(Boolean))];
+  const vals = [...new Set(S.linhas.flatMap(l => partesCat(l[coluna])))];
   return vals.length && vals.length <= 40 ? vals.map(v => ({ valor: v, descricao: "" })) : [];
 }
 
@@ -730,7 +808,7 @@ function ligarConfig() {
   const aplicar = (rerender = true) => { garantirColunas(); salvar(); nuvemColunas(); atualizarTopo(); if (rerender) telaInicio(); };
   const par = v => v.split(":").map(Number);
   $("cfgProjeto").onchange = e => { cfg.projeto = e.target.value.trim(); aplicar(false); };
-  document.querySelectorAll("input[name=modo]").forEach(r => r.onchange = () => { cfg.modo = r.value; aplicar(); });
+  document.querySelectorAll("input[name=modo]").forEach(r => r.onchange = () => { cfg.modo = r.value; S.atual = proximoParaAnalise(-1) ?? S.atual; aplicar(); });
   document.querySelectorAll("input[data-grupo]").forEach(i => i.onchange = () => {
     const g = i.dataset.grupo;
     cfg[g] = i.checked ? [...cfg[g], i.value] : cfg[g].filter(c => c !== i.value);
@@ -791,7 +869,7 @@ function ligarConfig() {
     const nome = await pedirTexto("Nova categoria", "", "A pergunta sobre o texto. Ex.: Tema principal, Enquadramento, Tipo de texto.");
     if (!nome?.trim()) return;
     let col = slug(nome), n = 2; while (cfg.categorias.some(c => c.coluna === col) || atores().some(a => [colP(a), colV(a)].includes(col))) col = slug(nome) + "_" + n++;
-    cfg.categorias.push({ nome: nome.trim(), coluna: col, prompt: "", opcoes: opcoesDaBase(col) }); aplicar();
+    cfg.categorias.push({ nome: nome.trim(), coluna: col, prompt: "", multipla: true, opcoes: opcoesDaBase(col) }); aplicar();
     toast(`Coluna ${col} incluída na base.`);
   };
   document.querySelectorAll("[data-cat-nome]").forEach(i => i.onchange = () => { cfg.categorias[i.dataset.catNome].nome = i.value.trim() || "Categoria"; aplicar(); });
@@ -806,6 +884,7 @@ function ligarConfig() {
     if (!confirm(`Remover a categoria "${c.nome}"? A coluna ${c.coluna} continua na base (você pode excluí-la ao exportar).`)) return;
     cfg.categorias.splice(Number(b.dataset.catRem), 1); aplicar();
   });
+  document.querySelectorAll("[data-cat-multi]").forEach(i => i.onchange = () => { cfg.categorias[i.dataset.catMulti].multipla = i.checked; aplicar(); });
   document.querySelectorAll("[data-cat-prompt]").forEach(t => t.oninput = () => { cfg.categorias[t.dataset.catPrompt].prompt = t.value; salvar(); });
   const addOpcao = k => {
     const c = cfg.categorias[k], campo = document.querySelector(`[data-op-novo="${k}"]`);
@@ -818,7 +897,10 @@ function ligarConfig() {
   document.querySelectorAll("[data-op-valor]").forEach(i => i.onchange = () => {
     const [k, j] = par(i.dataset.opValor), c = cfg.categorias[k], velho = c.opcoes[j].valor, novo = i.value.trim();
     if (!novo || c.opcoes.some((o, x) => x !== j && o.valor === novo)) { alert("Opção vazia ou repetida."); telaInicio(); return; }
-    S.linhas.forEach(l => { if (l[c.coluna] === velho) l[c.coluna] = novo; });   // respostas já dadas acompanham
+    S.linhas.forEach(l => {   // respostas já dadas acompanham
+      const p = partesCat(l[c.coluna]);
+      if (p.includes(velho)) l[c.coluna] = p.map(v => v === velho ? novo : v).join(SEP_CAT);
+    });
     c.opcoes[j].valor = novo; aplicar();
   });
   document.querySelectorAll("[data-op-desc]").forEach(i => i.onchange = () => { const [k, j] = par(i.dataset.opDesc); cfg.categorias[k].opcoes[j].descricao = i.value.trim(); aplicar(false); });
@@ -861,6 +943,18 @@ function ligarConfig() {
     S.config = completarConfig(clonar(MODELO_MANCHETOMETRO));
     S.config.colunasInfo = S.config.colunasInfo.filter(c => S.colunasBase.includes(c));
     aplicar();
+  };
+  if ($("cfgCopiar")) $("cfgCopiar").onclick = async () => {
+    const id = $("cfgCopiarDe").value;
+    if (!id) return;
+    if (temPerguntas() && !confirm("Substituir os critérios atuais pelos do outro trabalho?")) return;
+    const outro = await armazem.ler(id);
+    if (!outro?.config) return alert("Não foi possível ler esse trabalho.");
+    const nova = completarConfig(clonar(outro.config));
+    nova.colunasConteudo = nova.colunasConteudo.filter(c => S.colunas.includes(c));
+    if (!nova.colunasConteudo.length) nova.colunasConteudo = cfg.colunasConteudo;
+    nova.colunasInfo = nova.colunasInfo.filter(c => S.colunasBase.includes(c));
+    S.config = nova; aplicar(); toast("Critérios copiados.");
   };
   $("cfgLimpar").onclick = () => {
     if (!confirm("Apagar todos os critérios (atores, categorias, prompts e orientações)? As colunas já preenchidas continuam na base.")) return;
@@ -957,7 +1051,7 @@ function telaCategorizar() {
       </div>
     </div>`).join("") + categorias().map((c, k) => `
     <div class="questao" data-cat="${k}">
-      <div class="q-titulo"><span class="n">${atores().length + k + 1}</span>${esc(c.nome)} <span class="feito"></span></div>
+      <div class="q-titulo"><span class="n">${atores().length + k + 1}</span>${esc(c.nome)}${c.multipla ? ' <span class="status">(uma ou mais)</span>' : ""} <span class="feito"></span></div>
       <div class="opcoes">${c.opcoes.map(o => `<button type="button" class="opcao" data-opcao="${esc(o.valor)}" style="--cor:var(--accent)" title="${esc(o.descricao || "")}">${esc(o.valor)}</button>`).join("")
         || '<span class="status">Sem opções. Inclua-as na página Início.</span>'}</div>
     </div>`).join("");
@@ -999,7 +1093,7 @@ function telaCategorizar() {
   // Formulário: respostas da IA pedidas agora; senão, o que já está salvo
   estado = {}; estadoCat = {};
   atores().forEach((a, k) => { estado[k] = sug ? { ...sug.respostas[k] } : { presente: l[colP(a)] || "", valencia: l[colV(a)] || "" }; });
-  categorias().forEach(c => { estadoCat[c.coluna] = sug ? sug.categorias[c.coluna] : (l[c.coluna] || ""); });
+  categorias().forEach(c => { estadoCat[c.coluna] = sug ? [...sug.categorias[c.coluna]] : partesCat(l[c.coluna]); });
   $("duvida").checked = !!l.duvida; $("observacoes").value = l.observacoes || "";
 
   document.querySelectorAll(".questao[data-ator]").forEach(q => {
@@ -1009,7 +1103,11 @@ function telaCategorizar() {
   });
   document.querySelectorAll(".questao[data-cat]").forEach(q => {
     const c = categorias()[Number(q.dataset.cat)];
-    q.querySelectorAll("[data-opcao]").forEach(b => b.onclick = () => { estadoCat[c.coluna] = b.dataset.opcao; atualizarForm(); });
+    q.querySelectorAll("[data-opcao]").forEach(b => b.onclick = () => {
+      const v = b.dataset.opcao, atual = estadoCat[c.coluna];
+      estadoCat[c.coluna] = !c.multipla ? [v] : atual.includes(v) ? atual.filter(x => x !== v) : [...atual, v];
+      atualizarForm();
+    });
   });
   document.querySelectorAll("[data-copiar]").forEach(c => c.onclick = () => navigator.clipboard?.writeText(c.dataset.copiar).then(() => toast("Copiado: " + c.dataset.copiar)));
   document.querySelectorAll("[data-conteudo]").forEach(t => t.onchange = () => { l[t.dataset.conteudo] = t.value.trim(); salvar(); });
@@ -1037,7 +1135,7 @@ function telaCategorizar() {
 function pendencias() {
   const f = [];
   atores().forEach((a, k) => { const e = estado[k]; if (!e.presente) f.push(`presença de ${a.nome}`); else if (e.presente === SIM && !e.valencia) f.push(`valência de ${a.nome}`); });
-  categorias().forEach(c => { if (!estadoCat[c.coluna]) f.push(c.nome); });
+  categorias().forEach(c => { if (!estadoCat[c.coluna]?.length) f.push(c.nome); });
   return f;
 }
 
@@ -1054,9 +1152,9 @@ function atualizarForm() {
   });
   categorias().forEach((c, k) => {
     const q = document.querySelector(`.questao[data-cat="${k}"]`), v = estadoCat[c.coluna];
-    const iaV = sugestaoIA && sugestaoIA.i === l._i ? sugestaoIA.categorias[c.coluna] : l[COL_IA] === SIM ? l[c.coluna] : null;
-    q.querySelectorAll("[data-opcao]").forEach(b => { b.classList.toggle("on", b.dataset.opcao === v); b.classList.toggle("ia-marcou", b.dataset.opcao === iaV); });
-    q.querySelector(".feito").textContent = v ? "✓" : "";
+    const iaV = sugestaoIA && sugestaoIA.i === l._i ? sugestaoIA.categorias[c.coluna] : l[COL_IA] === SIM ? partesCat(l[c.coluna]) : [];
+    q.querySelectorAll("[data-opcao]").forEach(b => { b.classList.toggle("on", v.includes(b.dataset.opcao)); b.classList.toggle("ia-marcou", iaV.includes(b.dataset.opcao)); });
+    q.querySelector(".feito").textContent = v.length ? "✓" : "";
   });
   const f = pendencias();
   $("falta").textContent = f.length ? "Falta: " + f.join(", ") : (respostasDaIA(l) ? "Respostas da IA (sublinhado roxo). Confira antes de salvar." : "Tudo respondido.");
@@ -1073,7 +1171,7 @@ function salvarCategorizacao() {
   // Validação: registra o que o segundo pesquisador mudou em relação à classificação anterior
   const novos = {};
   atores().forEach((a, k) => { novos[colP(a)] = estado[k].presente; novos[colV(a)] = estado[k].presente === SIM ? estado[k].valencia : ""; });
-  categorias().forEach(c => { novos[c.coluna] = estadoCat[c.coluna]; });
+  categorias().forEach(c => { novos[c.coluna] = juntarCat(c, estadoCat[c.coluna]); });
   const mudancas = Object.entries(novos).filter(([c, v]) => String(l[c] ?? "") !== v).map(([c, v]) => `${c} (${l[c] || "vazio"} → ${v || "vazio"})`);
   Object.assign(l, novos);
   l.duvida = dv ? SIM : ""; l.observacoes = obs;
@@ -1085,7 +1183,8 @@ function salvarCategorizacao() {
   l[COL_IA] = daIA ? SIM : NAO;
   sugestaoIA = null;
   salvar(true);
-  const prox = proximoParaAnalise(S.atual);
+  let prox = proximoParaAnalise(S.atual);
+  if (prox === S.atual) prox = null;   // o único que faltava era este
   toast(prox === null ? `Salvo. Todos os textos estão ${modoValidar() ? "validados" : "categorizados"}! 🎉 Exporte o CSV.` : modoValidar() ? `Salvo: ${l.validacao.split(":")[0].toLowerCase()}.` : "Salvo.");
   if (prox !== null) S.atual = prox;
   render();
@@ -1097,9 +1196,9 @@ function respostasDaIA(l) {
   const ref = agoraIA ? sugestaoIA.respostas
     : l[COL_IA] === SIM && validado(l) ? atores().map(a => ({ presente: l[colP(a)], valencia: l[colV(a)] || "" })) : null;
   if (!ref) return false;
-  const refCat = agoraIA ? sugestaoIA.categorias : Object.fromEntries(categorias().map(c => [c.coluna, l[c.coluna]]));
+  const refCat = agoraIA ? sugestaoIA.categorias : Object.fromEntries(categorias().map(c => [c.coluna, partesCat(l[c.coluna])]));
   return atores().every((a, k) => estado[k].presente === ref[k].presente && (estado[k].presente !== SIM || estado[k].valencia === ref[k].valencia))
-    && categorias().every(c => estadoCat[c.coluna] === refCat[c.coluna]);
+    && categorias().every(c => juntarCat(c, estadoCat[c.coluna]) === juntarCat(c, refCat[c.coluna]));
 }
 
 function irPara(i) { const n = S.linhas.length; S.atual = ((i % n) + n) % n; sugestaoIA = null; salvar(); render(); }
@@ -1152,7 +1251,11 @@ function esquema() {
     props[colP(a)] = { type: "string", enum: [SIM, NAO], description: `${a.nome} está presente no texto?` };
     props[colV(a)] = { type: "string", enum: [...valencias().map(v => v.valor), NAO_SE_APLICA], description: `Valência de ${a.nome}` };
   });
-  categorias().forEach(c => { props[c.coluna] = { type: "string", enum: c.opcoes.map(o => o.valor), description: c.nome }; });
+  categorias().forEach(c => {
+    props[c.coluna] = c.multipla
+      ? { type: "array", items: { type: "string", enum: c.opcoes.map(o => o.valor) }, description: `${c.nome} (uma ou mais opções)` }
+      : { type: "string", enum: c.opcoes.map(o => o.valor), description: c.nome };
+  });
   props.confianca = { type: "string", enum: ["alta", "média", "baixa"] };
   return { type: "object", properties: props, required: Object.keys(props), additionalProperties: false };
 }
@@ -1171,7 +1274,7 @@ ${valencias().map(v => `- ${v.valor}${v.descricao ? ": " + v.descricao : ""}`).j
 ${C().promptValencia ? `\nInstruções da pesquisa para presença e valência:\n${C().promptValencia}\n` : ""}
 Use "${NAO_SE_APLICA}" na valência se, e somente se, a presença for "${NAO}".`);
   categorias().forEach(c => partes.push(`## ${c.nome} (campo ${c.coluna})
-Escolha uma das opções:
+${c.multipla ? "Escolha todas as opções que se aplicam ao texto (pelo menos uma), em uma lista:" : "Escolha uma das opções:"}
 ${c.opcoes.map(o => `- ${o.valor}${o.descricao ? ": " + o.descricao : ""}`).join("\n")}${c.prompt ? `\n\nInstruções da pesquisa:\n${c.prompt}` : ""}`));
   if (C().orientacoes) partes.push(`## Orientações gerais da pesquisa
 Elas prevalecem sobre qualquer critério seu; quando forem omissas, decida como um codificador cuidadoso decidiria e reflita a incerteza no campo "confianca".
@@ -1214,9 +1317,10 @@ async function sugerirLinha(l) {
   }
   const cats = {};
   for (const c of categorias()) {
-    const o = c.opcoes.find(x => igual(x.valor, j[c.coluna]));
-    if (!o) return { erro: `a resposta da IA não trouxe uma opção válida para “${c.nome}”.` };
-    cats[c.coluna] = o.valor;
+    const bruto = j[c.coluna], lista = Array.isArray(bruto) ? bruto : partesCat(String(bruto ?? "").replace(/,/g, ";"));
+    const achadas = [...new Set(lista.map(v => (c.opcoes.find(x => igual(x.valor, v)) || {}).valor).filter(Boolean))];
+    if (!achadas.length) return { erro: `a resposta da IA não trouxe uma opção válida para “${c.nome}”.` };
+    cats[c.coluna] = c.multipla ? achadas : achadas.slice(0, 1);
   }
   return { respostas, categorias: cats, confianca: String(j.confianca || ""), justificativa: String(j.justificativa || "").trim(), modelo: r.modelo || modelo };
 }
@@ -1224,7 +1328,7 @@ async function sugerirLinha(l) {
 // Grava as respostas da IA nas colunas de categorização e marca a coluna IA
 function gravarIA(l, r) {
   atores().forEach((a, k) => { l[colP(a)] = r.respostas[k].presente; l[colV(a)] = r.respostas[k].valencia; });
-  categorias().forEach(c => { l[c.coluna] = r.categorias[c.coluna]; });
+  categorias().forEach(c => { l[c.coluna] = juntarCat(c, r.categorias[c.coluna]); });
   l.avaliador = S.avaliador; l.categorizado_em = agora(); l[COL_IA] = SIM;
   return {};
 }
@@ -1442,7 +1546,7 @@ document.addEventListener("keydown", e => {
   if (!campo && e.key === "ArrowLeft") irPara(S.atual - 1);
   if (!campo && e.key === "ArrowRight") irPara(S.atual + 1);
 });
-window.addEventListener("beforeunload", () => { if (S) salvar(true); });
+window.addEventListener("beforeunload", salvarAoFechar);
 if (temPrograma && window.sorter.aoAbrirExemplo) window.sorter.aoAbrirExemplo(() => {
   if (loteIA && !loteIA.fim) return alert("Espere a IA terminar ou clique em Parar.");
   if (S && aba !== "inicio") { aba = "inicio"; render(); }
@@ -1453,5 +1557,14 @@ if (temPrograma && window.sorter.aoAbrirExemplo) window.sorter.aoAbrirExemplo(()
   for (const p of Object.keys(chaves)) {
     chaves[p] = sessionStorage.getItem("sorter:chave:" + p) || (temPrograma ? await window.sorter.lerChave(p) : "") || "";
   }
-  render();   // sempre começa pela tela inicial (Continuar / Excluir o trabalho salvo)
+  // Versões até a 1.2.0 guardavam um único trabalho no localStorage: vira o primeiro da lista
+  const antigo = lerJSON(CHAVE_ESTADO);
+  if (antigo?.linhas?.length && antigo.config) {
+    S = antigo; S.id = novoId(); completarConfig(S.config);
+    try { await armazem.salvar(S.id, JSON.stringify(S), metaTrabalho()); localStorage.removeItem(CHAVE_ESTADO); } catch { /* tenta de novo na próxima vez */ }
+    S = null;
+  }
+  trabalhos = await armazem.listar();
+  aba = "inicio";
+  render();   // sempre começa pela página Início
 })();

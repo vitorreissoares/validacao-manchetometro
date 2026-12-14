@@ -14,5 +14,12 @@ contextBridge.exposeInMainWorld("sorter", {
   nuvemCodigo: () => ipcRenderer.invoke("nuvem-codigo"),
   nuvemLer: link => ipcRenderer.invoke("nuvem-ler", link),
   nuvemGravar: pedido => ipcRenderer.invoke("nuvem-gravar", pedido),
+  trabalhos: () => ipcRenderer.invoke("trabalhos-listar"),
+  lerTrabalho: id => ipcRenderer.invoke("trabalho-ler", id),
+  salvarTrabalho: (id, dados, meta) => ipcRenderer.invoke("trabalho-salvar", id, dados, meta),
+  salvarTrabalhoJa: (id, dados, meta) => ipcRenderer.sendSync("trabalho-salvar-sync", id, dados, meta),
+  excluirTrabalho: id => ipcRenderer.invoke("trabalho-excluir", id),
+  alerta: mensagem => ipcRenderer.sendSync("dialogo", { tipo: "alerta", mensagem }),
+  confirmar: mensagem => ipcRenderer.sendSync("dialogo", { tipo: "confirmar", mensagem }),
   aoAbrirExemplo: fn => ipcRenderer.on("abrir-exemplo", () => fn()),
 });

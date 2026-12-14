@@ -31,8 +31,11 @@ o instalador novo substitui o antigo; no Mac, depois de instalar o Sort, apague 
 1. **Início:** digite seu nome e escolha o arquivo `.csv` (ou arraste-o para a janela), ou cole o link de uma planilha do Google Drive (veja abaixo).
    O arquivo pode estar **sem classificação**, para classificar, ou **já classificado**, para validar.
    Para experimentar, use o menu **Arquivo › Abrir base de exemplo** (abre com o modelo Manchetômetro).
-   Se houver um trabalho salvo, o Início oferece **Continuar** ou **Excluir** (exporte o CSV antes de excluir).
-2. Com a base aberta, o Início mostra os **critérios da pesquisa**. As mudanças valem na hora; o botão **⌂ Início** no topo volta a eles quando quiser.
+   Cada base aberta vira um **trabalho** separado: abrir uma nova não apaga as outras. Em **Seus trabalhos**, cada um tem **Abrir**,
+   **⚙ Configurar** e **Excluir** (exporte o CSV antes de excluir). Dá para alternar entre eles a qualquer momento pelo **⌂ Início**.
+2. Com a base aberta, o Início mostra o trabalho aberto e o botão **⚙ Configuração da pesquisa**, que abre e fecha os critérios
+   (eles já vêm abertos quando a base ainda não tem perguntas). As mudanças valem na hora.
+   - **Copiar os critérios de outro trabalho** reaproveita a configuração de um trabalho que já está na lista.
    - **Projeto:** nome e modo de trabalho: **Classificar** ou **Validar** (conferir classificações já feitas). **Salvar configuração (.json)**
      gera um arquivo para enviar à equipe, que o carrega em **Abrir configuração (.json)**. Também há **Usar modelo: Manchetômetro** e **Começar do zero**.
    - **Colunas com o conteúdo a classificar:** o que o pesquisador lê e o que vai para a IA. A primeira marcada aparece como título.
@@ -43,6 +46,8 @@ o instalador novo substitui o antigo; no Mac, depois de instalar o Sort, apague 
      descrição. **Prompt para a IA: presença e valência** diz à IA como decidir.
    - **Categorias do texto:** perguntas sobre o texto como um todo (tema, enquadramento, tipo…), cada uma com suas opções, descrições e o
      **prompt para a IA** daquela categoria. Cada categoria vira uma coluna. Se a coluna já existir na base, as opções vêm dos valores dela.
+     Com **Um texto pode ter mais de uma opção desta categoria** marcado (o padrão), o pesquisador e a IA podem escolher várias opções;
+     elas ficam na mesma coluna, separadas por `; ` (ex.: `Economia; Saúde`).
    - **Termos em destaque:** palavras marcadas em amarelo no título e no texto (palavra inteira, sem diferenciar maiúsculas).
    - **Orientações gerais:** aparecem à direita durante a classificação e também orientam a IA. Em branco, o Sort mostra um resumo dos critérios.
    - Ao abrir um arquivo já classificado, o Sort reconhece os atores pelas colunas `…_presente`/`…_valencia` e sugere o modo **Validar**.
@@ -57,7 +62,8 @@ o instalador novo substitui o antigo; no Mac, depois de instalar o Sort, apague 
 5. **IA:** a chave da sua IA, o modelo e a classificação da base inteira (veja abaixo).
 6. **Exportar CSV:** abre a lista de colunas, agrupadas em base, categorização e controle (avaliador, data, `IA` e validação). Desmarque as que não devem ficar no arquivo e salve.
 
-O progresso fica salvo no computador automaticamente. Mesmo assim, exporte o CSV ao terminar cada sessão.
+O progresso fica salvo no computador automaticamente, um arquivo por trabalho na pasta `trabalhos` dos dados do Sort.
+Mesmo assim, exporte o CSV ao terminar cada sessão.
 
 ## IA: chave de API de cada validador
 
