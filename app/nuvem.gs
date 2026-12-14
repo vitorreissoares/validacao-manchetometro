@@ -13,7 +13,7 @@ function doGet(e) {
   });
 }
 
-// Corpo: { aba, alteracoes: [ { linha: 0, valores: { coluna: "valor", ... } }, ... ] }  (linha 0 = primeira linha de dados)
+// Corpo: { aba, colunas: [...], alteracoes: [ { linha: 0, valores: { coluna: "valor", ... } }, ... ] }  (linha 0 = primeira linha de dados)
 function doPost(e) {
   return responder_(function () {
     var pedido = JSON.parse(e.postData.contents);
@@ -23,6 +23,10 @@ function doPost(e) {
       var aba = abaBase_(pedido.aba);
       var largura = Math.max(aba.getLastColumn(), 1);
       var cabecalho = aba.getRange(1, 1, 1, largura).getDisplayValues()[0].map(function (c) { return String(c).trim(); });
+      // Colunas novas (ator ou categoria incluídos no Sort) entram no cabeçalho na hora, mesmo vazias
+      (pedido.colunas || []).forEach(function (col) {
+        if (col && cabecalho.indexOf(col) < 0) { cabecalho.push(col); aba.getRange(1, cabecalho.length).setValue(col); }
+      });
       var porColuna = {};
       (pedido.alteracoes || []).forEach(function (alt) {
         Object.keys(alt.valores || {}).forEach(function (col) {

@@ -11,8 +11,10 @@ const os = require("os"), path = require("path"), fs = require("fs");
   w.on("pageerror", e => erros.push(e.message));
   await w.fill("#nome", "Teste");
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send("abrir-exemplo"));
+  await w.waitForSelector("#comecar", { timeout: 20000 });   // base aberta: página Início com os critérios
+  await w.click("#comecar");
   await w.waitForSelector(".titulo", { timeout: 20000 });
-  for (const aba of ["categorizar", "lista", "api", "configuracao"]) {
+  for (const aba of ["inicio", "categorizar", "lista", "api"]) {
     await w.click(`[data-aba=${aba}]`);
     await w.waitForTimeout(300);
   }

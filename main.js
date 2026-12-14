@@ -109,9 +109,9 @@ ipcMain.handle("nuvem-ler", async (_e, link) => {
   }
 });
 
-ipcMain.handle("nuvem-gravar", async (_e, { url, aba, alteracoes }) => {
+ipcMain.handle("nuvem-gravar", async (_e, { url, aba, alteracoes, colunas }) => {
   try {
-    const r = await buscar(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ aba, alteracoes }) });
+    const r = await buscar(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ aba, alteracoes, colunas }) });
     let j; try { j = JSON.parse(r.texto); } catch { return { erro: /text\/html/.test(r.tipo) ? SEM_ACESSO : `resposta inesperada (HTTP ${r.status}).` }; }
     return j.ok ? { ok: true } : { erro: j.erro || "erro na planilha" };
   } catch (err) {

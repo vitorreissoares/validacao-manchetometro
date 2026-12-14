@@ -174,3 +174,14 @@ mark.destaque{background:#fde68a;color:inherit;padding:0 2px;border-radius:3px}
 .tag-destaque{display:inline-flex;align-items:center;gap:6px;background:#fef3c7;border:1px solid #fcd34d;color:#78350f;padding:4px 6px 4px 12px;border-radius:99px;font-size:14px;font-weight:600}
 .tag-destaque button{background:transparent;padding:0 6px;color:#92400e;font-size:12px;border-radius:99px}
 .tag-destaque button:hover{background:#fde68a}
+
+/* Página Início com base aberta: carga + critérios da pesquisa */
+.inicio.largo{max-width:980px}
+.inicio .card{margin-bottom:16px}
+.base-atual{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.base-atual .rotulo{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700}
+.comecar{position:sticky;bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;box-shadow:0 8px 24px rgba(16,24,40,.12)}
+.cat-bloco{border:1px solid #e4e7ec;border-radius:12px;padding:12px 14px;margin-bottom:12px;background:#fcfcfd}
+.abas .inicio-bt{display:inline-flex;align-items:center;gap:6px}
+.chip.st-avalidar{background:#fef0c7;color:#93370d;font-weight:700}
+.chip.st-conferido{background:#d1fadf;color:#05603a;font-weight:700}

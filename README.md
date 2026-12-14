@@ -2,12 +2,13 @@
 
 # Sort
 
-Aplicativo de computador para **categorizar textos**: cada validador instala o Sort, carrega a base em CSV, categoriza um texto
-por vez com as orientações da pesquisa sempre à direita, pode pedir a uma **IA** (com a própria chave de API) que categorize e, no fim,
-escolhe as colunas e exporta o CSV.
+Programa de computador de **apoio à classificação e à validação de textos por pesquisadores**. Cada pesquisador instala o Sort,
+carrega a base (CSV ou planilha do Google Drive), define os critérios da pesquisa (atores e valências, categorias do texto e os
+prompts da IA), classifica um texto por vez com as orientações sempre à direita e, se quiser, pede a uma **IA** (com a própria chave
+de API) que classifique. Um segundo pesquisador pode abrir a base já classificada e **validar** cada texto. No fim, exporta o CSV.
 
-O projeto vem configurado para o **Manchetômetro** (valência de Jair Bolsonaro e do Governo Federal em editoriais), mas colunas,
-atores, valências e orientações podem ser ajustados no próprio aplicativo para outros projetos.
+Cada projeto começa sem critérios: eles são definidos na página **Início**, de acordo com a pergunta de pesquisa.
+O **Manchetômetro** (valência de Jair Bolsonaro e do Governo Federal em editoriais) fica disponível como modelo.
 
 ## Instalar
 
@@ -27,34 +28,40 @@ o instalador novo substitui o antigo; no Mac, depois de instalar o Sort, apague 
 
 ## Usar
 
-1. **Abra o Sort**, digite seu nome e escolha o arquivo `.csv` (ou arraste-o para a janela).
-   Para experimentar, use o menu **Arquivo › Abrir base de exemplo**.
-   Um CSV exportado antes pelo Sort também serve, para continuar de onde parou.
-   Se houver um trabalho salvo, a tela inicial oferece **Continuar** ou **Excluir** (exporte o CSV antes de excluir).
-2. A base abre direto na aba **Categorizar**. Para ajustar o projeto, clique na **engrenagem ⚙** no topo (Configuração):
-   - **Projeto:** nome. **Salvar configuração (.json)** gera um arquivo para enviar aos outros validadores, que o carregam em **Abrir configuração (.json)**. Assim todos usam os mesmos atores, valências e orientações.
-   - **Colunas a classificar:** colunas cujo conteúdo o validador lê e que são enviadas à IA. A primeira marcada aparece como título. Dá para criar uma coluna vazia (ex.: `texto`) e colar o conteúdo na tela de categorização.
-   - **Informações exibidas:** colunas mostradas como etiquetas acima do texto (veículo, data, link…). Endereços viram botões de abrir; o resto copia ao clicar.
-   - **Atores:** para cada ator, o validador responde se está presente e, se estiver, a valência. Cada ator gera as colunas `prefixo_presente` e `prefixo_valencia` (ex.: `bolsonaro_presente`, `bolsonaro_valencia`). Inclua, renomeie ou remova atores.
-   - **Valências:** opções, cores e descrições (a descrição aparece ao passar o mouse e orienta a IA).
-   - **Termos em destaque:** palavras marcadas em amarelo no título e no texto durante a classificação. O padrão do Manchetômetro é Bolsonaro, Jair, presidente, Governo Federal e governo. Maiúsculas e minúsculas tanto faz, e vale a palavra inteira (para "presidentes", inclua o plural). Inclua vários de uma vez, separados por vírgula.
-   - **Orientações da pesquisa:** aparecem à direita em todas as telas e são as instruções da IA. Use `# Título`, `- item` e `**negrito**`, ou importe um `.txt`.
-3. **Categorizar:** presença e valência de cada ator, além de dúvida e observações.
-   - O botão só salva quando tudo está respondido. Ao salvar, o Sort já abre o próximo texto a analisar
-     (o próximo pendente ou categorizado pela IA, na ordem da base).
+1. **Início:** digite seu nome e escolha o arquivo `.csv` (ou arraste-o para a janela), ou cole o link de uma planilha do Google Drive (veja abaixo).
+   O arquivo pode estar **sem classificação**, para classificar, ou **já classificado**, para validar.
+   Para experimentar, use o menu **Arquivo › Abrir base de exemplo** (abre com o modelo Manchetômetro).
+   Se houver um trabalho salvo, o Início oferece **Continuar** ou **Excluir** (exporte o CSV antes de excluir).
+2. Com a base aberta, o Início mostra os **critérios da pesquisa**. As mudanças valem na hora; o botão **⌂ Início** no topo volta a eles quando quiser.
+   - **Projeto:** nome e modo de trabalho: **Classificar** ou **Validar** (conferir classificações já feitas). **Salvar configuração (.json)**
+     gera um arquivo para enviar à equipe, que o carrega em **Abrir configuração (.json)**. Também há **Usar modelo: Manchetômetro** e **Começar do zero**.
+   - **Colunas com o conteúdo a classificar:** o que o pesquisador lê e o que vai para a IA. A primeira marcada aparece como título.
+     Dá para criar uma coluna vazia (ex.: `texto`) e colar o conteúdo na tela de categorização.
+   - **Informações exibidas:** colunas mostradas como etiquetas acima do texto (veículo, data, link…).
+   - **Atores e valências:** para cada ator, o pesquisador responde se está presente e, se estiver, a valência. Ao incluir um ator, o Sort cria
+     na hora as colunas `prefixo_presente` e `prefixo_valencia` (na base e, se estiver ligada, na planilha do Google). Valências: nome, cor e
+     descrição. **Prompt para a IA: presença e valência** diz à IA como decidir.
+   - **Categorias do texto:** perguntas sobre o texto como um todo (tema, enquadramento, tipo…), cada uma com suas opções, descrições e o
+     **prompt para a IA** daquela categoria. Cada categoria vira uma coluna. Se a coluna já existir na base, as opções vêm dos valores dela.
+   - **Termos em destaque:** palavras marcadas em amarelo no título e no texto (palavra inteira, sem diferenciar maiúsculas).
+   - **Orientações gerais:** aparecem à direita durante a classificação e também orientam a IA. Em branco, o Sort mostra um resumo dos critérios.
+   - Ao abrir um arquivo já classificado, o Sort reconhece os atores pelas colunas `…_presente`/`…_valencia` e sugere o modo **Validar**.
+3. **Começar a classificar** (ou **Começar a validar**) abre a aba **Categorizar**: presença e valência de cada ator, as categorias, dúvida e observações.
+   - O botão só salva quando tudo está respondido. Ao salvar, o Sort já abre o próximo texto a analisar.
    - **← / →** navegam entre os textos e **Ctrl + Enter** salva.
    - **✦ Categorizar com IA** preenche o formulário com as respostas da IA (sublinhado roxo) e mostra a justificativa dela.
      Confira e salve: se você salvar sem mudar nada, a coluna `IA` fica "Sim"; se mudar alguma resposta, fica "Não".
-4. **Lista:** todos os textos, com filtros (pendentes, categorizados pela IA, categorizados por pessoa, com dúvida) e busca.
-5. **API:** a chave da sua IA, o modelo, e a categorização da base inteira (veja abaixo).
-6. **Exportar CSV:** abre a lista de colunas, agrupadas em base, categorização e controle (avaliador, data e `IA`). Desmarque as que não devem ficar no arquivo e salve.
-   O Sort lembra a escolha da próxima vez.
+   - **Validação:** o formulário vem com a classificação anterior. **Validar e próximo** registra `validador`, `validado_em` e `validacao`:
+     "Confirmada", "Corrigida: coluna (antes → depois)" ou "Classificada na validação" (texto que estava sem classificação).
+4. **Lista:** todos os textos, com filtros (pendentes, pela IA, por pessoa, com dúvida e, na validação, a validar e validados) e busca.
+5. **IA:** a chave da sua IA, o modelo e a classificação da base inteira (veja abaixo).
+6. **Exportar CSV:** abre a lista de colunas, agrupadas em base, categorização e controle (avaliador, data, `IA` e validação). Desmarque as que não devem ficar no arquivo e salve.
 
 O progresso fica salvo no computador automaticamente. Mesmo assim, exporte o CSV ao terminar cada sessão.
 
 ## IA: chave de API de cada validador
 
-Na aba **API**, cada pessoa escolhe o provedor e informa a **própria chave de API**. O uso é cobrado na conta dessa chave.
+Na aba **IA**, cada pessoa escolhe o provedor e informa a **própria chave de API**. O uso é cobrado na conta dessa chave.
 
 - **OpenRouter** (padrão): dá acesso a **qualquer modelo** disponível no OpenRouter (GPT, Gemini, Llama, DeepSeek, Mistral, Claude…).
   Crie a chave em [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys). No campo **Modelo**, digite parte do nome
@@ -102,6 +109,9 @@ Na tela inicial, em **☁ Ou classifique direto no Google Drive**, cole o link e
   (`…_presente`, `…_valencia`, `avaliador`, `categorizado_em`, `IA`…) são criadas no fim da planilha.
 - O topo mostra **☁ salvo na planilha**. Clique nele para trazer o que outros validadores gravaram (o Sort também faz isso a cada 2 minutos).
   Sem internet, o Sort guarda as alterações e envia quando a conexão voltar ou na próxima vez que você clicar em **Continuar**.
+- Planilha ligada antes da versão 1.2.0: o script antigo continua funcionando, mas só cria a coluna de um ator ou categoria novo
+  quando a primeira resposta é gravada. Para criar as colunas na hora, cole o código novo no Apps Script e, em **Implantar ›
+  Gerenciar implantações**, edite a implantação e escolha **Nova versão** (o link `/exec` continua o mesmo).
 - Vários validadores podem usar o mesmo link ao mesmo tempo. Quem tem o link pode ler e alterar a planilha: não o divulgue fora da equipe.
 - Com o link comum de uma planilha ou arquivo compartilhado ("qualquer pessoa com o link"), o Sort só lê a base:
   o trabalho fica no computador e você exporta o CSV no fim.
@@ -110,10 +120,10 @@ Na tela inicial, em **☁ Ou classifique direto no Google Drive**, cole o link e
 
 Com a planilha no Google Drive (acima), todos trabalham na mesma base. Sem ela, cada pessoa trabalha no próprio computador:
 
-1. O coordenador ajusta a configuração e a salva em `.json`.
-2. Envia a base (ou uma parte dela) e o `.json` a cada validador.
-3. Cada validador abre a base, carrega a configuração, categoriza e exporta o CSV.
-4. O coordenador junta os CSVs.
+1. O coordenador define os critérios e os salva em `.json`.
+2. Envia a base (ou uma parte dela) e o `.json` a cada pesquisador.
+3. Cada pesquisador abre a base, carrega a configuração, classifica e exporta o CSV.
+4. Para a validação, o segundo pesquisador abre o CSV classificado, carrega a mesma configuração, escolhe **Validar** e exporta o resultado.
 
 ## Para desenvolver
 
