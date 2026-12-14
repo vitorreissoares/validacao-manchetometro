@@ -1,4 +1,4 @@
-# Monta os instaladores do Sorter para Windows, Mac e Linux e os publica na
+# Monta os instaladores do Sort para Windows, Mac e Linux e os publica na
 # página "Releases" do repositório, na versão indicada em package.json ("version").
 #
 # - Roda a cada envio para a branch main (exceto mudanças só em arquivos .md)
@@ -69,6 +69,9 @@ jobs:
   publicar:
     name: Publicar a versão
     needs: construir
+    # Publica mesmo se o Mac falhar ou ficar sem máquina no GitHub (acontece por falta de
+    # capacidade). O passo "Conferir" exige ao menos os instaladores de Windows e Linux.
+    if: always() && needs.construir.result != 'skipped'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -79,10 +82,15 @@ jobs:
         with:
           path: instaladores
           merge-multiple: true
+      - name: Conferir os instaladores
+        run: |
+          ls -l instaladores
+          ls instaladores/*.exe instaladores/*.AppImage instaladores/*.deb
+          ls instaladores/*.dmg || echo "::warning::Sem instaladores do Mac nesta versão."
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.versao.outputs.tag }}
-          name: Sorter ${{ steps.versao.outputs.tag }}
+          name: Sort ${{ steps.versao.outputs.tag }}
           target_commitish: ${{ github.sha }}
           make_latest: "true"
           files: instaladores/*
@@ -91,9 +99,11 @@ jobs:
 
             | Sistema | Arquivo |
             |---|---|
-            | **Windows** | `Sorter-…-win-x64.exe` |
-            | **Mac com chip Apple** (M1, M2, M3…) | `Sorter-…-mac-arm64.dmg` |
-            | **Mac com Intel** | `Sorter-…-mac-x64.dmg` |
+            | **Windows** | `Sort-…-win-x64.exe` |
+            | **Mac com chip Apple** (M1, M2, M3…) | `Sort-…-mac-arm64.dmg` |
+            | **Mac com Intel** | `Sort-…-mac-x64.dmg` |
             | **Linux** | `.AppImage` (qualquer distribuição) ou `.deb` (Ubuntu, Debian) |
+
+            Se o arquivo do Mac não estiver na lista, ele sai na próxima versão.
 
             Veja o passo a passo de instalação no README do repositório.
